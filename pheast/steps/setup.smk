@@ -31,6 +31,7 @@ def process_config(config: dict):
     paths = [
         'phenotype_dir',
         'samples_file',
+        'geno_prefix',
         'twas_snps',
         'intermediate_dir',
     ]
@@ -67,7 +68,7 @@ process_config(config)
 
 pheno_dir = Path(config['phenotype_dir'])
 interm_dir = Path(config['intermediate_dir'])
-output_dir = Path('output')
+output_dir = Path(config.get('output_dir', 'output')).expanduser()
 geno_prefix = config['geno_prefix']
 
 samples = config['samples']
@@ -78,7 +79,14 @@ if len(missing_samples) > 0:
 
 modalities = config['modalities']
 for modality, params in modalities.items():
-    chroms = pd.read_csv(pheno_dir / f'{modality}.bed.gz', sep='\t', usecols=[0], dtype=str)
+    bed = pheno_dir / f'{modality}.bed.gz'
+    if 'project_dataset' in config:
+        # QTL, covariates and weights consume the BED columns directly.
+        with gzip.open(bed, 'rt') as handle:
+            bed_samples = handle.readline().rstrip('\r\n').split('\t')[4:]
+        if sorted(bed_samples) != sorted(samples) or len(set(samples)) != len(samples):
+            raise ValueError(f"Sample columns in {bed} must match the unique sample IDs for {config['project_dataset']}")
+    chroms = pd.read_csv(bed, sep='\t', usecols=[0], dtype=str)
     params['chroms'] = chroms.iloc[:, 0].unique().tolist()
 
 analyses = config['analyses']

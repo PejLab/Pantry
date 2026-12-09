@@ -1,6 +1,3 @@
-localrules:
-    pheno_groups_isoforms,
-
 rule kallisto_index:
     """Generate the index for kallisto."""
     input:
@@ -65,7 +62,7 @@ rule assemble_expression_bed:
     shell:
         """
         mkdir -p {params.unnorm_dir}
-        python3 scripts/assemble_bed.py expression \
+        python3 {pantry_scripts:q}/assemble_bed.py expression \
             --input-dir {params.expr_dir} \
             --samples {input.samples} \
             --ref-anno {input.ref_anno} \
@@ -86,7 +83,7 @@ rule normalize_expression:
         mem_mb = 32000,
     shell:
         """
-        python3 scripts/normalize_phenotypes.py \
+        python3 {pantry_scripts:q}/normalize_phenotypes.py \
             --input {input.bed} \
             --samples {input.samples} \
             --output {params.bed}
@@ -106,8 +103,7 @@ rule normalize_isoforms:
         mem_mb = 32000,
     shell:
         """
-        mkdir -p {output_dir}
-        python3 scripts/normalize_phenotypes.py \
+        python3 {pantry_scripts:q}/normalize_phenotypes.py \
             --input {input.bed} \
             --samples {input.samples} \
             --output {params.bed}
@@ -116,6 +112,7 @@ rule normalize_isoforms:
 
 rule pheno_groups_isoforms:
     """Group phenotypes by gene for tensorQTL"""
+    localrule: True
     input:
         output_dir / 'isoforms.bed.gz',
     output:

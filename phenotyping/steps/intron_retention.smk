@@ -1,15 +1,11 @@
 from math import ceil
 
-localrules:
-    make_majiq_experiments_tsv,
-    pheno_groups_intron_retention,
-
 majiq_dir = interm_dir / 'intron_retention'
 majiq_build_dir = majiq_dir / 'build'
 majiq_psicov_dir = majiq_dir / 'psicov'
 majiq_params = modality_groups['intron_retention']
 majiq_annotation_gff3 = Path(majiq_params['annotation_gff3']).expanduser() if 'annotation_gff3' in majiq_params else ref_dir / 'majiq' / 'annotation.gff3'
-majiq_license = Path(majiq_params.get('license', 'scripts/intron_retention/majiq_license_academic_official.lic')).expanduser()
+majiq_license = Path(majiq_params.get('license', pantry_scripts / 'intron_retention/majiq_license_academic_official.lic')).expanduser()
 majiq_threads = majiq_params.get('threads', 8)
 majiq_psicov_batch_size = majiq_params.get('psicov_batch_size', 25)
 majiq_min_experiments = majiq_params.get('min_experiments', 0.01)
@@ -52,7 +48,7 @@ if 'annotation_gff3' not in majiq_params:
         shell:
             """
             mkdir -p {params.outdir}
-            python3 scripts/gtf_to_majiq_gff3.py \
+            python3 {pantry_scripts:q}/gtf_to_majiq_gff3.py \
                 --input {input} \
                 --output {output}
             """
@@ -60,6 +56,7 @@ if 'annotation_gff3' not in majiq_params:
 
 rule make_majiq_experiments_tsv:
     """Write MAJIQ experiment groups and BAM paths."""
+    localrule: True
     input:
         bams = expand(str(interm_dir / 'bam' / '{sample_id}.bam'), sample_id=samples),
         bai = expand(str(interm_dir / 'bam' / '{sample_id}.bam.bai'), sample_id=samples),
@@ -124,7 +121,6 @@ rule majiq_psi_coverage:
         mem_mb = 32000,
     shell:
         """
-        mkdir -p {majiq_psicov_dir}
         rm -rf {output.psicov}
         majiq psi-coverage \
             --license {params.license} \
@@ -173,7 +169,7 @@ rule extract_retained_introns:
         mem_mb = 32000,
     shell:
         """
-        python3 scripts/intron_retention/extract_ir_psi.py \
+        python3 {pantry_scripts:q}/intron_retention/extract_ir_psi.py \
             --input {input} \
             --output {output}
         """
@@ -193,7 +189,7 @@ rule assemble_intron_retention_bed:
     shell:
         """
         mkdir -p {params.unnorm_dir}
-        python3 scripts/assemble_bed.py intron-retention \
+        python3 {pantry_scripts:q}/assemble_bed.py intron-retention \
             --input {input.ir} \
             --ref-anno {input.ref_anno} \
             --output {output.bed}
@@ -213,7 +209,7 @@ rule normalize_intron_retention:
         mem_mb = 32000,
     shell:
         """
-        python3 scripts/normalize_phenotypes.py \
+        python3 {pantry_scripts:q}/normalize_phenotypes.py \
             --input {input.bed} \
             --samples {input.samples} \
             --output {params.bed}
@@ -223,6 +219,7 @@ rule normalize_intron_retention:
 
 rule pheno_groups_intron_retention:
     """Group retained-intron phenotypes by gene for tensorQTL."""
+    localrule: True
     input:
         output_dir / 'intron_retention.bed.gz',
     output:

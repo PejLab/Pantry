@@ -1,6 +1,3 @@
-localrules:
-    pheno_groups_alt_TSS_polyA,
-
 TXREVISE_N_BATCHES = 100
 
 rule preprocess_gtf_for_txrevise:
@@ -13,7 +10,7 @@ rule preprocess_gtf_for_txrevise:
         mem_mb = 32000,
     shell:
         """
-        python3 scripts/txrevise/preprocess_gtf.py \
+        python3 {pantry_scripts:q}/txrevise/preprocess_gtf.py \
             --input {input} \
             --output {output}
         """
@@ -29,7 +26,7 @@ rule txrevise_extract_tags:
         tags = ref_dir / 'txrevise' / 'transcript_tags.txt',
     shell:
         """
-        python3 scripts/txrevise/extractTranscriptTags.py \
+        python3 {pantry_scripts:q}/txrevise/extractTranscriptTags.py \
             --gtf <(gzip -c {input}) \
             > {output.tags}
         """
@@ -43,7 +40,7 @@ rule txrevise_prepare_annotations:
         ref_dir / 'txrevise' / 'txrevise_annotations.rds',
     shell:
         """
-        Rscript scripts/txrevise/prepareAnnotations.R \
+        Rscript {pantry_scripts:q}/txrevise/prepareAnnotations.R \
             --gtf {input.gtf} \
             --tags {input.tags} \
             --out {output}
@@ -67,7 +64,7 @@ rule txrevise_construct_events:
         runtime = '16h',
     shell:
         """
-        Rscript scripts/txrevise/constructEvents.R \
+        Rscript {pantry_scripts:q}/txrevise/constructEvents.R \
             --annot {input} \
             --batch {params.batch_str} \
             --out {params.outdir}
@@ -167,7 +164,7 @@ rule assemble_alt_TSS_polyA_bed:
     shell:
         """
         mkdir -p {params.unnorm_dir}
-        python3 scripts/assemble_bed.py alt-tss-polya \
+        python3 {pantry_scripts:q}/assemble_bed.py alt-tss-polya \
             --group1-dir {params.alt_group1_pos_dir} \
             --group2-dir {params.alt_group2_pos_dir} \
             --samples {input.samples} \
@@ -186,8 +183,7 @@ rule normalize_alt_TSS_polyA:
         bed = str(output_dir / 'alt_{type}.bed'),
     shell:
         """
-        mkdir -p {output_dir}
-        python3 scripts/normalize_phenotypes.py \
+        python3 {pantry_scripts:q}/normalize_phenotypes.py \
             --input {input.bed} \
             --samples {input.samples} \
             --output {params.bed}
@@ -196,6 +192,7 @@ rule normalize_alt_TSS_polyA:
 
 rule pheno_groups_alt_TSS_polyA:
     """Group phenotypes by gene for tensorQTL"""
+    localrule: True
     input:
         output_dir / 'alt_{type}.bed.gz',
     output:

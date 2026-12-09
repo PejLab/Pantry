@@ -32,7 +32,7 @@ rule qtl_genotype_qc:
     shell:
         """
         mkdir -p {params.qtl_dir}
-        python3 scripts/genotype_qc.py \
+        python3 {pantry_scripts:q}/genotype_qc.py \
             {params.geno_prefix} \
             {output} \
             {params.filter_args}
@@ -63,7 +63,7 @@ rule tensorqtl_cis:
         # module load cuda
         """
         mkdir -p {params.qtl_dir}
-        python3 scripts/run_tensorqtl.py \
+        python3 {pantry_scripts:q}/run_tensorqtl.py \
             {params.geno_prefix} \
             {input.bed} \
             {output} \
@@ -95,7 +95,7 @@ rule tensorqtl_cis_independent:
         ## Cluster environments may require cuda to be loaded, e.g.:
         # module load cuda
         """
-        python3 scripts/run_tensorqtl.py \
+        python3 {pantry_scripts:q}/run_tensorqtl.py \
             {params.geno_prefix} \
             {input.bed} \
             {output} \
@@ -129,7 +129,7 @@ rule tensorqtl_trans:
         # module load cuda
         """
         mkdir -p {params.qtl_dir}
-        python3 scripts/run_tensorqtl.py \
+        python3 {pantry_scripts:q}/run_tensorqtl.py \
             {params.geno_prefix} \
             {input.bed} \
             {output} \

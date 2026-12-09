@@ -1,6 +1,7 @@
 __pycache__
 .snakemake
 .vscode
+/test_data/
 phenotyping/input/*
 phenotyping/intermediate/*
 phenotyping/output/*

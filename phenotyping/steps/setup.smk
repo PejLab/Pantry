@@ -189,7 +189,7 @@ process_config(pipeline_config)
 
 interm_dir = pipeline_config['intermediate_dir']
 ref_dir = pipeline_config['intermediate_ref_dir']
-output_dir = Path('output')
+output_dir = Path(config.get('output_dir', 'output')).expanduser()
 
 samples_file = pipeline_config['samples_file']
 samples = pipeline_config['samples']

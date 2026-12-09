@@ -204,7 +204,20 @@ def assemble_RNA_editing(data: Path, ref_anno: Path, bed: Path):
     df = df[['#chr', 'start', 'end', 'phenotype_id'] + sample_ids]
     df.to_csv(bed, sep='\t', index=False, float_format='%g')
 
-def assemble_splicing(counts: Path, ref_anno: Path, bed: Path, min_frac: float = 0.05, max_frac: float = 0.95):
+def annotate_splicing_clusters(clusters: Path, ref_anno: Path, output: Path):
+    introns = []
+    with clusters.open() as handle:
+        for number, line in enumerate(handle, start=1):
+            locus, *junctions = line.split()
+            chrom, strand = locus.rsplit(':', 1)
+            for junction in junctions:
+                start, end, _ = junction.split(':')
+                introns.append(f'{chrom}:{start}:{end}:clu_{number}_{strand}')
+    genes = map_introns_to_genes(introns, load_exons(ref_anno))
+    genes.to_csv(output, sep='\t', index=False)
+
+
+def assemble_splicing(counts: Path, ref_anno: Path, bed: Path, min_frac: float = 0.05, max_frac: float = 0.95, cluster_genes: Path = None):
     """Convert leafcutter output into splicing BED file"""
     df = pd.read_csv(counts, sep=' ')
     sample_ids = list(df.columns)
@@ -216,8 +229,10 @@ def assemble_splicing(counts: Path, ref_anno: Path, bed: Path, min_frac: float =
     df.index = df.index.rename('intron')
     df = df.reset_index()
 
-    exons = load_exons(ref_anno)
-    genes = map_introns_to_genes(df['intron'], exons)
+    if cluster_genes is None:
+        genes = map_introns_to_genes(df['intron'], load_exons(ref_anno))
+    else:
+        genes = pd.read_csv(cluster_genes, sep='\t', dtype=str)
     df = df.merge(genes, on='cluster', how='left')
 
     anno = load_tss(ref_anno)
@@ -343,10 +358,15 @@ def main():
     p_edit.add_argument('--output', type=Path, required=True, help='Output BED file')
 
     # splicing
+    p_genes = sub.add_parser('splicing-cluster-genes', help='Map shared LeafCutter clusters to genes')
+    p_genes.add_argument('--clusters', type=Path, required=True)
+    p_genes.add_argument('--ref-anno', type=Path, required=True)
+    p_genes.add_argument('--output', type=Path, required=True)
     p_sp = sub.add_parser('splicing', help='Assemble leafcutter splicing phenotypes')
     p_sp.add_argument('--input', type=Path, required=True, help='leafcutter per-junction counts')
     p_sp.add_argument('--ref-anno', dest='ref_anno', type=Path, required=True, help='Reference annotation GTF file')
     p_sp.add_argument('--output', type=Path, required=True, help='Output BED file')
+    p_sp.add_argument('--cluster-genes', type=Path, help='Gene mappings from the shared refined clusters')
     p_sp.add_argument('--min-frac', type=float, default=0.05, help='Minimum mean fraction for junction to be included')
     p_sp.add_argument('--max-frac', type=float, default=0.95, help='Maximum mean fraction for junction to be included')
 
@@ -383,9 +403,11 @@ def main():
         assemble_latent(args.input, args.ref_anno, args.output)
     elif args.cmd == 'rna-editing':
         assemble_RNA_editing(args.input, args.ref_anno, args.output)
+    elif args.cmd == 'splicing-cluster-genes':
+        annotate_splicing_clusters(args.clusters, args.ref_anno, args.output)
     elif args.cmd == 'splicing':
         assemble_splicing(args.input, args.ref_anno, args.output,
-                          min_frac=args.min_frac, max_frac=args.max_frac)
+                          min_frac=args.min_frac, max_frac=args.max_frac, cluster_genes=args.cluster_genes)
     elif args.cmd == 'stability':
         samples = _load_samples(args.samples)
         assemble_stability(samples, args.input_dir, args.ref_anno, args.output)

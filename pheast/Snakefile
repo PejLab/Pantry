@@ -3,15 +3,12 @@ from pathlib import Path
 import pandas as pd
 from scripts.twas_batches import batch_ranges as twas_batch_ranges
 
+pantry_scripts = Path(workflow.current_basedir) / 'scripts'
+
 configfile: 'config.yml'
 
 # This code validates and processes the configuration and sets global variables:
 include: 'steps/setup.smk'
-
-# List short steps here so they will not be submitted as cluster jobs:
-# (These can be specified on a per-file basis)
-localrules:
-    # index_bed,
 
 # These are the target files to be generated (or regenerated if outdated).
 # By default it includes all output files specified in the config file.

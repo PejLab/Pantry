@@ -7,7 +7,7 @@ rule exonic_intronic_from_GTF:
         intron_gtf = ref_dir / 'intronic.gtf',
     shell:
         """
-        python3 scripts/exonic_intronic_from_gtf.py \
+        python3 {pantry_scripts:q}/exonic_intronic_from_gtf.py \
             {input.ref_anno} \
             {output.exon_gtf} \
             {output.intron_gtf}
@@ -65,7 +65,7 @@ rule assemble_stability_bed:
     shell:
         """
         mkdir -p {params.unnorm_dir}
-        python3 scripts/assemble_bed.py stability \
+        python3 {pantry_scripts:q}/assemble_bed.py stability \
             --input-dir {params.stab_dir} \
             --samples {input.samples} \
             --ref-anno {input.ref_anno} \
@@ -83,8 +83,7 @@ rule normalize_stability:
         bed = output_dir / 'stability.bed',
     shell:
         """
-        mkdir -p {output_dir}
-        python3 scripts/normalize_phenotypes.py \
+        python3 {pantry_scripts:q}/normalize_phenotypes.py \
             --input {input.bed} \
             --samples {input.samples} \
             --output {params.bed}

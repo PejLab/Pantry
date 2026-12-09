@@ -1,6 +1,3 @@
-localrules:
-    pheno_groups_splicing,
-
 rule regtools_junctions:
     """Run regtools junctions for LeafCutter"""
     input:
@@ -29,10 +26,12 @@ rule regtools_junctions:
 rule cluster_junctions:
     """Cluster splice junctions with common boundaries"""
     input:
-        expand(str(interm_dir / 'splicing' / '{sample_id}.junc'), sample_id=samples),
+        cluster = config.get('splicing_cluster', []),
+        junctions = expand(str(interm_dir / 'splicing' / '{sample_id}.junc'), sample_id=samples),
     output:
         interm_dir / 'splicing' / 'leafcutter_perind_numers.counts.gz',
     params:
+        cluster_arg = lambda w, input: ['--cluster', str(input.cluster)] if input.cluster else [],
         juncfile_list = interm_dir / 'splicing' / 'juncfiles.txt',
         splice_dir = interm_dir / 'splicing',
         max_intron_len = 100000,
@@ -40,31 +39,33 @@ rule cluster_junctions:
         min_clust_ratio = 0.001,
     shell:
         """
-        printf '%s\\n' {input} > {params.juncfile_list}
-        python3 scripts/leafcutter_cluster_regtools_py3.py \
+        printf '%s\\n' {input.junctions:q} > {params.juncfile_list:q}
+        python3 {pantry_scripts:q}/leafcutter_cluster_regtools_py3.py \
             --juncfiles {params.juncfile_list} \
             --rundir {params.splice_dir} \
             --maxintronlen {params.max_intron_len} \
             --minclureads {params.min_clust_reads} \
-            --mincluratio {params.min_clust_ratio}
+            --mincluratio {params.min_clust_ratio} {params.cluster_arg:q}
         """
 
 rule assemble_splicing_bed:
     """Convert leafcutter output into splicing BED file"""
     input:
+        genes = config.get('splicing_cluster_genes', []),
         counts = interm_dir / 'splicing' / 'leafcutter_perind_numers.counts.gz',
         ref_anno = ref_anno,
     output:
         bed = output_dir / 'unnorm' / 'splicing.bed',
     params:
+        genes_arg = lambda w, input: ['--cluster-genes', str(input.genes)] if input.genes else [],
         unnorm_dir = output_dir / 'unnorm',
     resources:
         mem_mb = 32000,
     shell:
         """
         mkdir -p {params.unnorm_dir}
-        python3 scripts/assemble_bed.py splicing \
-            --input {input.counts} \
+        python3 {pantry_scripts:q}/assemble_bed.py splicing \
+            --input {input.counts} {params.genes_arg:q} \
             --ref-anno {input.ref_anno} \
             --output {output.bed}
         """
@@ -82,8 +83,7 @@ rule normalize_splicing:
         mem_mb = 32000,
     shell:
         """
-        mkdir -p {output_dir}
-        python3 scripts/normalize_phenotypes.py \
+        python3 {pantry_scripts:q}/normalize_phenotypes.py \
             --input {input.bed} \
             --samples {input.samples} \
             --output {params.bed}
@@ -92,6 +92,7 @@ rule normalize_splicing:
 
 rule pheno_groups_splicing:
     """Group phenotypes by gene for tensorQTL"""
+    localrule: True
     input:
         output_dir / 'splicing.bed.gz',
     output:

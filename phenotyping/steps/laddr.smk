@@ -1,8 +1,3 @@
-localrules:
-    laddr_manifest,
-    laddr_config,
-    pheno_groups_latent,
-
 LADDR_PROJECT_DIR = laddr_config['project_dir']
 LADDR_DATASET = laddr_config['dataset_name']
 LADDR_MANIFEST = LADDR_PROJECT_DIR / 'coverage_manifest.tsv'
@@ -39,6 +34,7 @@ rule bam_to_bigwig:
 
 rule laddr_manifest:
     """Write coverage manifest for LaDDR."""
+    localrule: True
     input:
         expand(str(LADDR_BW_DIR / '{sample_id}.bw'), sample_id=samples),
     output:
@@ -53,8 +49,10 @@ rule laddr_manifest:
 
 rule laddr_config:
     """Write config used for LaDDR commands."""
+    localrule: True
     input:
         manifest = LADDR_MANIFEST,
+        anno = ref_anno,
         phenos = laddr_pheno_inputs,
     output:
         config = LADDR_CONFIG,
@@ -75,9 +73,9 @@ rule laddr_config:
     shell:
         """
         mkdir -p {params.project_dir}
-        python3 scripts/write_laddr_config.py \
+        python3 {pantry_scripts:q}/write_laddr_config.py \
             --output {output.config} \
-            --gtf {ref_anno} \
+            --gtf {input.anno} \
             --manifest {params.manifest_rel} \
             --coverage-directory covg_bigwig \
             --pheno-files {input.phenos:q} \
@@ -216,7 +214,7 @@ rule assemble_latent_bed:
     shell:
         """
         mkdir -p {params.unnorm_dir}
-        python3 scripts/assemble_bed.py latent \
+        python3 {pantry_scripts:q}/assemble_bed.py latent \
             --input {input.latent} \
             --ref-anno {input.ref_anno} \
             --output {output.bed}
@@ -235,8 +233,7 @@ rule normalize_latent:
         mem_mb = 32000,
     shell:
         """
-        mkdir -p {output_dir}
-        python3 scripts/normalize_phenotypes.py \
+        python3 {pantry_scripts:q}/normalize_phenotypes.py \
             --input {input.bed} \
             --samples {input.samples} \
             --output {params.bed}
@@ -245,6 +242,7 @@ rule normalize_latent:
 
 rule pheno_groups_latent:
     """Group latent phenotypes by gene for tensorQTL."""
+    localrule: True
     input:
         output_dir / 'latent_residual.bed.gz',
     output:

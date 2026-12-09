@@ -1,6 +1,3 @@
-localrules:
-    twas_pos_file,
-
 twas_geno_prefix = interm_dir / 'twas' / 'geno' if 'twas_snps' in config else geno_prefix
 twas_snps = Path(config['twas_snps']) if 'twas_snps' in config else ''
 
@@ -48,7 +45,7 @@ rule twas_compute_weights_batch:
     threads: config['twas_threads']
     shell:
         """
-        python scripts/fit_twas_weights.py \
+        python {pantry_scripts:q}/fit_twas_weights.py \
             --geno {params.twas_geno_prefix} \
             --bed {input.bed} \
             --covar {input.covar} \
@@ -58,8 +55,8 @@ rule twas_compute_weights_batch:
             --output-dir {params.twas_interm_dir} \
             --status {output} \
             --threads {threads} \
-            --fusion-script scripts/fusion_twas/FUSION.compute_weights.R \
-            --gcta scripts/fusion_twas/gcta_nr_robust
+            --fusion-script {pantry_scripts:q}/fusion_twas/FUSION.compute_weights.R \
+            --gcta {pantry_scripts:q}/fusion_twas/gcta_nr_robust
         """
 
 def twas_batch_status_input(wildcards):
@@ -87,8 +84,8 @@ rule twas_assemble_summary:
     shell:
         """
         # Avoid using relative path in case intermediate dir is a symlink:
-        scripts_dir="$(realpath scripts)"
-        python scripts/assemble_twas_weight_list.py \
+        scripts_dir={pantry_scripts:q}
+        python {pantry_scripts:q}/assemble_twas_weight_list.py \
             --status {input.status} \
             --weights-dir {params.twas_interm_dir} \
             --output {output.file_list}
@@ -100,6 +97,7 @@ rule twas_assemble_summary:
         """
 
 rule twas_pos_file:
+    localrule: True
     input:
         file_list = interm_dir / 'twas' / '{modality}.list',
         bed = pheno_dir / '{modality}.bed.gz',

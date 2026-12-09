@@ -21,6 +21,8 @@ def main(options,libl):
     if options.cluster == None:
         pool_junc_reads(libl, options)
         refine_clusters(options)
+        if options.discover_only:
+            return
 
     sort_junctions(libl, options)
     merge_junctions(options)
@@ -38,8 +40,6 @@ def pool_junc_reads(flist, options):
     for libl in flist:
 
         lib = libl.strip()
-        if not os.path.isfile(lib):
-            continue
 
         if options.verbose:
             sys.stderr.write("scanning %s...\n"%lib)
@@ -120,8 +120,6 @@ def sort_junctions(libl, options):
     merges = {}
     for ll in libl:
         lib=ll.rstrip()
-        if not os.path.isfile(lib):
-            continue
         libN = lib
         if libN not in merges:
             merges[libN] = []
@@ -144,14 +142,14 @@ def sort_junctions(libl, options):
         else:
             pass
         
-        header_string = "chrom %s\n"%libN.split("/")[-1].split(".junc")[0]
+        header_string = "chrom %s\n"%libN.split("/")[-1].removesuffix(".junc")
         
         fout = gzip.open(foutName, 'wb')
 
         fout.write(header_string.encode('utf-8') )
 	#fout = gzip.open(foutName,'wb')
 
-        #fout.write("chrom %s\n"%libN.split("/")[-1].split(".junc")[0])
+        #fout.write("chrom %s\n"%libN.split("/")[-1].removesuffix(".junc"))
 
         for lib in merges[libN]:
 
@@ -263,29 +261,19 @@ def merge_junctions(options):
     # Change 300 if max open file is < 300
     N = min([300, max([100, int(len(lsts)**(0.5))])])
 
-    tmpfiles = []
-    while len(lsts) > 1:
-        clst = []
+    with tempfile.TemporaryDirectory(dir=rundir) as merge_dir:
+        level = 0
+        while len(lsts) > 1:
+            merged = []
+            for start in range(0, len(lsts), N):
+                foutname = os.path.join(merge_dir, f"{level}_{start}.gz")
+                with gzip.open(foutname, 'wb') as fout:
+                    merge_files(lsts[start:start + N], fout, options)
+                merged.append(foutname)
+            lsts = merged
+            level += 1
 
-        for i in range(0,(len(lsts)//N)+1):
-            lst = lsts[N*i:N*(i+1)]
-            if len(lst) > 0:
-                clst.append(lst)
-        lsts = []
-
-        for lst in clst:
-            if len(lst) == 0: continue
-            tmpfile = tempfile.mktemp()
-            os.mkdir(tmpfile)
-            foutname = tmpfile+"/tmpmerge.gz"
-            fout = gzip.open(foutname,'w')
-
-            merge_files(lst, fout, options)
-            lsts.append(foutname)
-            tmpfiles.append(foutname)
-            fout.close()
-
-    shutil.move(lsts[0], fnameout+"_perind.counts.gz")
+        shutil.move(lsts[0], fnameout+"_perind.counts.gz")
 
 def merge_files(fnames, fout, options):
 
@@ -496,21 +484,15 @@ if __name__ == "__main__":
                   help="refined cluster file when clusters are already made")
 
 
+    parser.add_option("--discover-only", action="store_true", default=False,
+                      help="stop after writing the refined cluster definition")
+
     (options, args) = parser.parse_args()
 
     if options.juncfiles == None:
         sys.stderr.write("Error: no junction file provided...\n")
         exit(0)
 
-    # Get the junction file list
-    libl = []
-    for junc in open(options.juncfiles):
-        junc = junc.strip()
-        try:
-            open(junc)
-        except:
-            sys.stderr.write("%s does not exist... check your junction files.\n"%junc)
-            exit(0)
-        libl.append(junc)
-
+    with open(options.juncfiles) as handle:
+        libl = [line.strip() for line in handle]
     main(options, libl)

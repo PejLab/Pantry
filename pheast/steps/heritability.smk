@@ -22,7 +22,7 @@ rule calculate_heritability_chr_batch:
         """
         mkdir -p {params.grm_dir}
         mkdir -p {params.tmp_dir}
-        python3 scripts/heritability.py \
+        python3 {pantry_scripts:q}/heritability.py \
             --bed {input.bed} \
             --geno {params.geno_prefix} \
             --covar {input.covar} \

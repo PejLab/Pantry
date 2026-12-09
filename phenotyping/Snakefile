@@ -4,16 +4,12 @@ import math
 import numpy as np
 import pandas as pd
 
+pantry_scripts = Path(workflow.current_basedir) / 'scripts'
+
 configfile: 'config.yml'
 
 # This code validates and processes the configuration and sets global variables:
 include: 'steps/setup.smk'
-
-# List short steps here so they will not be submitted as cluster jobs:
-# (These can be specified on a per-file basis)
-localrules:
-    index_bed,
-    extract_cdna,
 
 # These are the target files to be generated (or regenerated if outdated).
 # By default it includes all output files specified in the config file.
@@ -70,6 +66,7 @@ rule index_bam:
 
 rule index_bed:
     """Index a BED file."""
+    localrule: True
     input:
         output_dir / '{pheno}.bed.gz',
     output:
@@ -93,6 +90,7 @@ rule extract_cdna:
     results in 'Error: no valid ID found for GFF record', so they are removed
     before running gffread.
     """
+    localrule: True
     input:
         ref_genome = ref_genome,
         ref_anno = ref_anno,

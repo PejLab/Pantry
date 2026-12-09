@@ -1,6 +1,3 @@
-localrules:
-    plink_covariates,
-
 rule prune_for_covar:
     """Prune genotypes to compute covariate PCs.
     --indep-pairwise parameters are based on GTEx methods.
@@ -47,7 +44,7 @@ rule covariates:
         mem_mb = 32000,
     shell:
         """
-        Rscript scripts/covariates.R \
+        Rscript {pantry_scripts:q}/covariates.R \
             {params.pruned_prefix} \
             {input.bed} \
             {params.n_geno_pcs} \
@@ -57,6 +54,7 @@ rule covariates:
 
 rule plink_covariates:
     """Convert covariates to PLINK format."""
+    localrule: True
     input:
         covar = interm_dir / 'covar' / '{modality}.covar.tsv',
         fam = f'{geno_prefix}.fam',

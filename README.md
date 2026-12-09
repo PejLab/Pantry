@@ -63,6 +63,30 @@ max-status-checks-per-second: 5
 
 This uses snakemake v8 or higher and the `snakemake-executor-plugin-slurm` plugin. The `tensorqtl` steps should be run on GPU for reasonable runtime, so they are specified by name here to override the default resources. Adjust as needed for your cluster. Additional resources are specified within some of the snakemake rules, which are passed to slurm when those jobs are submitted. Alternatively, you can run snakemake on an interactive node.
 
+## Multi-dataset projects
+
+Use one project directory and one manifest for the two stages. Copy [the example manifest](project/example.yml) to `project.yml` in your project directory. Paths in the manifest are relative to that working directory. Use Snakemake 9.19 or later for the project entry points.
+
+List each dataset once under `datasets`, with its sample list and any stage-specific settings. Samples must be unique within a dataset and can repeat across datasets. Configure common options under `phenotyping` and `pheast` using their usual config keys. A dataset’s stage-specific settings replace individual top-level options, including the entire mapping when overriding `modality_groups`, `modalities`, or `analyses`.
+
+Run each stage from the project directory in its usual software environment. For example, with `PANTRY` set to the absolute path of the Pantry checkout:
+
+```sh
+snakemake -s "$PANTRY/project/phenotyping.smk" --configfile project.yml --profile slurm -np
+snakemake -s "$PANTRY/project/phenotyping.smk" --configfile project.yml --profile slurm
+# After phenotyping finishes, activate the Pheast environment.
+snakemake -s "$PANTRY/project/pheast.smk" --configfile project.yml --profile slurm -np
+snakemake -s "$PANTRY/project/pheast.smk" --configfile project.yml --profile slurm
+```
+
+By default each stage writes to `<stage>/<dataset>/intermediate/` and `<stage>/<dataset>/output/`. Pheast reads the corresponding phenotyping output by default, or you can set `phenotype_dir` to use existing BEDs. Each BED must have exactly the sample IDs specified for that dataset, and the genotype panel must contain them all. Target a particular output path to run a subset of the graph. Profile settings for threads and resources on ordinary rule names apply across datasets.
+
+Generated reference files are shared in `phenotyping/reference/` by default. Set `intermediate_ref_dir` to reuse an existing compatible reference directory. Datasets using different genome FASTAs or GTFs need separate reference directories. STAR indexes are already separated by read length.
+
+Each optional `splicing_groups` entry lists datasets that contribute junction counts to one LeafCutter discovery run. The group produces a refined cluster file and cluster-to-gene table in `phenotyping/splicing_groups/<group>/`. Each member quantifies its own samples against those clusters and applies its own mean-usage filter and normalization. A phenotype can therefore be present in just one tissue. Adding a member can change cluster membership and numbering for the entire group. Omit a dataset from the groups for independent splicing discovery and the original gene-mapping behavior.
+
+For a local smoke test using the small rat fixtures, run `bash "$PANTRY/project/tests/prepare_rat.sh"` in an empty project directory. Place the `test_data_rat` and `test_data_rat_pheast` fixture directories under the checkout's gitignored `test_data/` directory, or pass their parent directory as the first argument. The script writes a manifest, two overlapping sample lists and links to the supplied alignments. Both datasets are subsets of the same rat fixture. Use the small split for phenotyping, Pheast covariates, genotype QC and a QTL dry-run. Association testing needs a larger cohort.
+
 ## Run on test data
 
 Before running Pantry on your data, we recommend testing on our test data to ensure the software environment is set up and the pipeline can run successfully.
