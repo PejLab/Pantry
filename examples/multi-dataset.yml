@@ -1,0 +1,35 @@
+# Paths are relative to the analysis directory.
+datasets:
+  Heart:
+    samples_file: input/Heart/samples.txt
+    phenotyping:
+      fastq_map: input/Heart/fastq_map.txt
+  Liver:
+    samples_file: input/Liver/samples.txt
+    phenotyping:
+      fastq_map: input/Liver/fastq_map.txt
+      read_length: 150
+
+# Optional joint discovery across tissues.
+splicing_groups:
+  tissues: [Heart, Liver]
+
+phenotyping:
+  fastq_dir: input/fastq
+  read_length: 100
+  ref_genome: input/reference/genome.fa
+  ref_anno: input/reference/annotation.gtf
+  modality_groups:
+    expression:
+      files: [expression.bed.gz, expression.bed.gz.tbi]
+    splicing:
+      files: [splicing.bed.gz, splicing.bed.gz.tbi, splicing.phenotype_groups.txt]
+
+pheast:
+  geno_prefix: input/genotype/panel
+  modalities:
+    expression: {grouped: false}
+    splicing: {grouped: true}
+  analyses:
+    qtl:
+      files: ['{modality}.cis_qtl.txt.gz']

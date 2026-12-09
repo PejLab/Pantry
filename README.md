@@ -4,34 +4,54 @@ Pantry (PAN-TRanscriptomic phenotYping) is a framework for generating multimodal
 
 **Contact us** if you have a method for an additional modality that you would like to add to Pantry. Your collaboration will result in authorship on a subsequent Pantry publication, and Pantry users will be instructed to cite your original study every time they use the results in a publication.
 
-The guide below begins with software environment setup, followed by a run-through with a small example dataset to test the setup and demonstrate the overall structure, and finally descriptions of the code and expected file formats so you can run Pantry on real datasets.
+## Quick start
 
-## Setup
+Use a Pantry checkout for workflow code and a separate analysis directory for `project.yml`, inputs, and outputs. The same procedure works for one or more datasets. Under `workflow/`, `phenotyping.smk` and `pheast.smk` are the two entry points. The stage subdirectories contain their rules, scripts, and environments.
 
-Clone or download the repository:
+### Install Pantry
+
+Clone or download the repository and set `PANTRY` to its absolute path. The environments require Snakemake 9.19 or later. You can create them with [Miniforge](https://github.com/conda-forge/miniforge) or [Miniconda](https://docs.conda.io/en/latest/miniconda.html).
 
 ```sh
 git clone https://github.com/PejLab/Pantry.git
+PANTRY="$(cd Pantry && pwd)"
+conda env create --file "$PANTRY/workflow/phenotyping/environment.yml"
+conda env create --file "$PANTRY/workflow/pheast/environment.yml"
 ```
 
-Install dependencies for the phenotyping pipeline. [Miniconda](https://docs.conda.io/en/latest/miniconda.html) or [Miniforge](https://github.com/conda-forge/miniforge) is recommended for installation and management of these programs. A conda environment specification is provided in `phenotyping/environment.yml`:
+For optional [LaDDR latent residual phenotypes](https://www.biorxiv.org/content/10.64898/2026.02.20.707100v1), [download LaDDR](https://github.com/PejLab/LaDDR) and run `pip install -e /path/to/LaDDR` in the `pantry` environment. For reproducibility, record the Pantry commit and software environments with your analysis. Commit any project-specific workflow edits to a branch or fork and use that revision for reruns.
+
+### Configure and run one dataset
+
+Create an analysis directory, then copy the [single-dataset manifest](examples/single-dataset.yml) into it. Edit the sample list, input paths, and stage settings for your data. The example uses `Liver` as the dataset name. Relative paths in the manifest are resolved from the analysis directory.
 
 ```sh
-cd Pantry/phenotyping
-conda env create -n pantry --file environment.yml
+mkdir my-analysis
+cd my-analysis
+cp "$PANTRY/examples/single-dataset.yml" project.yml
+
 conda activate pantry
+snakemake -s "$PANTRY/workflow/phenotyping.smk" --configfile project.yml --profile slurm
+
+conda activate pheast
+snakemake -s "$PANTRY/workflow/pheast.smk" --configfile project.yml --profile slurm
 ```
 
-If you want optional latent residual phenotypes via [LaDDR](https://www.biorxiv.org/content/10.64898/2026.02.20.707100v1), [download](https://github.com/PejLab/LaDDR) and install LaDDR in the same environment (example from sibling repo checkout):
+Run Pheast after phenotyping finishes. Add `-n` for a dry run, or target a specific output path to run a subset of a stage. To run locally, replace `--profile slurm` with `--cores N`, using the available core count.
 
-```sh
-cd ../LaDDR
-pip install -e .
-```
+Each stage writes to `<stage>/<dataset>/intermediate/` and `<stage>/<dataset>/output/`. Pheast reads the corresponding phenotyping outputs or uses prepared BEDs at `phenotype_dir` if you set it. You can run either stage on its own with a manifest containing `datasets` and that stage’s settings. Pheast needs the BEDs in place even for a dry run. Each BED must have exactly the sample IDs in the Pheast sample list, and the project’s shared genotype panel must contain them all.
 
-### Set up Snakemake
+### Add more datasets
 
-General guides to using the [Snakemake](https://snakemake.github.io/) workflow management system can be found online to learn its features. It can handle many execution needs such as threads, computational resources, and automatic cluster job submission. You can specify a profile that determines how steps get run (this is different from the Pantry project config files in `phenotyping/` and `pheast/`). Here is an example profile config for use on a computing cluster with slurm scheduling:
+See the [multi-dataset manifest](examples/multi-dataset.yml) for an example with two tissues. List each dataset under `datasets` with its `samples_file`. Sample IDs must be unique within each dataset and may repeat across datasets. Configure modalities and analyses once in the top-level stage sections. Under `datasets.<dataset>.phenotyping`, you can override `samples_file`, `fastq_map`, `fastq_dir`, `read_length`, or `paired_end`. Under `datasets.<dataset>.pheast`, you can override `samples_file` or `phenotype_dir`.
+
+Phenotyping datasets in a project share a genome FASTA and GTF. Generated reference files go in `phenotyping/reference/` unless you set `intermediate_ref_dir`. Each distinct read length uses a separate STAR index.
+
+Each optional `splicing_groups` entry lists datasets whose junction counts contribute to one LeafCutter discovery run. The group writes a refined cluster file and cluster-to-gene table under `phenotyping/splicing_groups/<group>/`. Each member quantifies its own samples against those clusters and applies its own mean-usage filter and normalization. A phenotype can therefore be present in just one tissue. Adding a member can change cluster membership and numbering for the entire group. Datasets outside the groups use independent splicing discovery.
+
+### Configure Slurm
+
+The Pantry manifest describes inputs and scientific settings. A [Snakemake profile](https://snakemake.github.io/) sets execution defaults such as memory, threads, and cluster scheduling. The example below uses the `snakemake-executor-plugin-slurm` plugin. Adjust the partition and account names for your cluster.
 
 `~/.config/snakemake/slurm/config.yaml`:
 
@@ -61,58 +81,31 @@ max-jobs-per-timespan: "1/1s"
 max-status-checks-per-second: 5
 ```
 
-This uses snakemake v8 or higher and the `snakemake-executor-plugin-slurm` plugin. The `tensorqtl` steps should be run on GPU for reasonable runtime, so they are specified by name here to override the default resources. Adjust as needed for your cluster. Additional resources are specified within some of the snakemake rules, which are passed to slurm when those jobs are submitted. Alternatively, you can run snakemake on an interactive node.
-
-## Multi-dataset projects
-
-Use one project directory and one manifest for the two stages. Copy [the example manifest](project/example.yml) to `project.yml` in your project directory. Paths in the manifest are relative to that working directory. Use Snakemake 9.19 or later for the project entry points.
-
-List each dataset once under `datasets`, with its sample list and any stage-specific settings. Samples must be unique within a dataset and can repeat across datasets. Configure common options under `phenotyping` and `pheast` using their usual config keys. A dataset’s stage-specific settings replace individual top-level options, including the entire mapping when overriding `modality_groups`, `modalities`, or `analyses`.
-
-Run each stage from the project directory in its usual software environment. For example, with `PANTRY` set to the absolute path of the Pantry checkout:
-
-```sh
-snakemake -s "$PANTRY/project/phenotyping.smk" --configfile project.yml --profile slurm -np
-snakemake -s "$PANTRY/project/phenotyping.smk" --configfile project.yml --profile slurm
-# After phenotyping finishes, activate the Pheast environment.
-snakemake -s "$PANTRY/project/pheast.smk" --configfile project.yml --profile slurm -np
-snakemake -s "$PANTRY/project/pheast.smk" --configfile project.yml --profile slurm
-```
-
-By default each stage writes to `<stage>/<dataset>/intermediate/` and `<stage>/<dataset>/output/`. Pheast reads the corresponding phenotyping output by default, or you can set `phenotype_dir` to use existing BEDs. Each BED must have exactly the sample IDs specified for that dataset, and the genotype panel must contain them all. Target a particular output path to run a subset of the graph. Profile settings for threads and resources on ordinary rule names apply across datasets.
-
-Generated reference files are shared in `phenotyping/reference/` by default. Set `intermediate_ref_dir` to reuse an existing compatible reference directory. Datasets using different genome FASTAs or GTFs need separate reference directories. STAR indexes are already separated by read length.
-
-Each optional `splicing_groups` entry lists datasets that contribute junction counts to one LeafCutter discovery run. The group produces a refined cluster file and cluster-to-gene table in `phenotyping/splicing_groups/<group>/`. Each member quantifies its own samples against those clusters and applies its own mean-usage filter and normalization. A phenotype can therefore be present in just one tissue. Adding a member can change cluster membership and numbering for the entire group. Omit a dataset from the groups for independent splicing discovery and the original gene-mapping behavior.
-
-For a local smoke test using the small rat fixtures, run `bash "$PANTRY/project/tests/prepare_rat.sh"` in an empty project directory. Place the `test_data_rat` and `test_data_rat_pheast` fixture directories under the checkout's gitignored `test_data/` directory, or pass their parent directory as the first argument. The script writes a manifest, two overlapping sample lists and links to the supplied alignments. Both datasets are subsets of the same rat fixture. Use the small split for phenotyping, Pheast covariates, genotype QC and a QTL dry-run. Association testing needs a larger cohort.
+The example assigns tensorQTL rules to GPU nodes. Snakemake lists jobs for all datasets under the same rule name, so a profile setting for `tensorqtl_cis` applies across datasets.
 
 ## Run on test data
 
-Before running Pantry on your data, we recommend testing on our test data to ensure the software environment is set up and the pipeline can run successfully.
+The Geuvadis test archives use different sample sets. Run them in separate analysis directories using the same entry points as above.
 
-The test dataset for the phenotyping stage includes reads from 16 Geuvadis samples, subsetted to those that would map to the first 2 Mb of `chr1`. Download [test_input_phenotyping.tar.gz](https://www.dropbox.com/scl/fi/5c4yjrqji9catsazc8nxd/test_input_phenotyping.tar.gz?rlkey=jsppnzu4cdls9fp5z3xxm1i37&dl=0) to `/`, make sure there is no existing `input` directory with important files in it, and then try running Snakemake:
-
-```sh
-wget -O test_input_phenotyping.tar.gz "https://www.dropbox.com/scl/fi/5c4yjrqji9catsazc8nxd/test_input_phenotyping.tar.gz?rlkey=jsppnzu4cdls9fp5z3xxm1i37&dl=0"
-tar -xzvf test_input_phenotyping.tar.gz
-rm test_input_phenotyping.tar.gz
-snakemake -j1 -n
-```
-
-The `-n` flag makes it a dry run, just printing which steps would run without executing them. If it does that successfully, remove the `-n` flag to actually run the pipeline. For any snakemake run where you'd need to submit large steps as jobs, add `--profile slurm` (using the name where you placed the config file above).
-
-The second stage of Pantry, Pheast, applies the RNA phenotypes to downstream genetic analyses, and operates in its own project directory. For its dependencies, you can either make a `pheast` environment using `pheast/environment.yml`, or install those dependencies in the existing `pantry` environment.
-
-You can then download and run test data for the Pheast stage. Since these genetic analyses can run into problems when run with too few samples, the test data for Pheast includes Pantry phenotypes for 200 genes for one non-grouped (`expression`) and one grouped (`alt_polyA`) modality, all on `chr1`, for 445 Geuvadis samples, along with their genotypes subsetted to `chr1`. Download [test_input_pheast.tar.gz](https://www.dropbox.com/scl/fi/5k2ybqyrtmjll2ig6nnxv/test_input_pheast.tar.gz?rlkey=yzybnhb60b3yxoebrhsoaoumz&dl=0) to Pheast (or your copy of that directory), make sure there is no existing `input` directory with important files in it, and then try running Snakemake:
+The phenotyping archive contains RNA-seq reads from 16 samples, restricted to reads mapping to the first 2 Mb of `chr1`. Download [test_input_phenotyping.tar.gz](https://www.dropbox.com/scl/fi/5c4yjrqji9catsazc8nxd/test_input_phenotyping.tar.gz?rlkey=jsppnzu4cdls9fp5z3xxm1i37&dl=0) into an empty analysis directory and run:
 
 ```sh
-cd ../pheast
-wget -O test_input_pheast.tar.gz "https://www.dropbox.com/scl/fi/5k2ybqyrtmjll2ig6nnxv/test_input_pheast.tar.gz?rlkey=yzybnhb60b3yxoebrhsoaoumz&dl=0"
-tar -xzvf test_input_pheast.tar.gz
-rm test_input_pheast.tar.gz
-snakemake -j1 -n
+tar -xzf test_input_phenotyping.tar.gz
+cp "$PANTRY/examples/geuvadis-phenotyping.yml" project.yml
+conda activate pantry
+snakemake -s "$PANTRY/workflow/phenotyping.smk" --configfile project.yml --cores 1 -n
 ```
+
+The Pheast archive contains prepared phenotypes and `chr1` genotypes for 445 samples. Download [test_input_pheast.tar.gz](https://www.dropbox.com/scl/fi/5k2ybqyrtmjll2ig6nnxv/test_input_pheast.tar.gz?rlkey=yzybnhb60b3yxoebrhsoaoumz&dl=0) into a second empty analysis directory and run:
+
+```sh
+tar -xzf test_input_pheast.tar.gz
+cp "$PANTRY/examples/geuvadis-pheast.yml" project.yml
+conda activate pheast
+snakemake -s "$PANTRY/workflow/pheast.smk" --configfile project.yml --cores 1 -n
+```
+
+Remove `-n` to execute the workflow. For a multi-dataset splicing smoke test, run `bash "$PANTRY/tests/prepare_rat.sh"` in an empty analysis directory. Place `test_data_rat` and `test_data_rat_pheast` under the checkout's `test_data/` directory or pass their parent directory as the first argument. The script writes a manifest, two overlapping sample lists, and links to the supplied alignments. The small subsets are suitable for testing phenotyping, Pheast covariates, genotype QC, and a QTL dry run. Association testing needs a larger cohort.
 
 ## Description
 
@@ -120,9 +113,7 @@ Consult these descriptions of the Pantry code and expected file formats to run P
 
 ### Code
 
-The `phenotyping/` directory is a template for phenotyping one dataset (e.g. tissue). To run Pantry on a dataset, copy the contents of `phenotyping/` to a new directory that you can write to. Your project directory now contains all the data processing code, so that if you modify it or add custom modalities, you have a record of it that stays with the results and is not automatically changed by Pantry updates or your other Pantry runs. The `pheast/` template directory works similarly for the second stage of the pipeline.
-
-Currently Pantry generates RNA phenotypes for eight core modalities, grouped into six Snakemake modules in `steps/` that run the following tools:
+Currently Pantry generates RNA phenotypes for eight core modalities, grouped into six Snakemake rule files in `workflow/phenotyping/steps/` that run the following tools:
 
 - `alt_TSS_polyA.smk`: Alternative TSS and polyA site usage, quantified using [txrevise](https://github.com/kauralasoo/txrevise) followed by [kallisto](https://pachterlab.github.io/kallisto/).
 - `expression.smk`: Gene expression and isoform ratio, quantified using [kallisto](https://pachterlab.github.io/kallisto/). Isoform-level abundances are summed per gene to get gene expression abundances. The same isoform-level abundances are normalized per gene to get isoform proportions.
@@ -133,33 +124,24 @@ Currently Pantry generates RNA phenotypes for eight core modalities, grouped int
 
 Snakemake looks at the inputs and outputs for each rule and figures out the order and number of times to run each step. Pantry includes sensible defaults for this set of tools, but you can edit the commands and add new modalities.
 
-Pantry also includes an optional LaDDR add-on in `steps/laddr.smk` to generate latent residual phenotypes (`latent_residual`) after the standard Pantry modalities are normalized. This workflow:
+Pantry also includes an optional LaDDR add-on in `workflow/phenotyping/steps/laddr.smk` to generate latent residual phenotypes (`latent_residual`) after the standard Pantry modalities are normalized. This workflow:
 
 - converts Pantry BAM files to bigWig coverage (`bamCoverage`)
 - runs `laddr setup`, `laddr binning` (or links existing bins), `laddr coverage`, `laddr fit`, and `laddr transform`
 - converts LaDDR output to BED and applies Pantry normalization
 
-![Phenotyping pipeline diagram](phenotyping/diagram_steps.png)
+![Phenotyping pipeline diagram](workflow/phenotyping/diagram_steps.png)
 
 ### Config file
 
-The config file is a file in YAML format specifying general parameters, input files, and modalities to generate. `phenotyping/` includes a default config, which is for the above example dataset above, and must be customized for your data:
+The [phenotyping](examples/geuvadis-phenotyping.yml) and [Pheast](examples/geuvadis-pheast.yml) test manifests show additional settings for each stage.
 
-```yaml
-## Raw RNA-Seq data
-paired_end: True
-read_length: 75
-fastq_dir: input/fastq
-fastq_map: input/fastq_map.txt
-...
-```
-
-An optional top-level `laddr:` section enables latent residual phenotypes. Key options include:
+Add `laddr` under `phenotyping` to enable latent residual phenotypes. Key options include:
 
 - `enabled`: turn LaDDR integration on/off.
 - `regress_modalities`: normalized Pantry modalities to regress out during `laddr coverage`.
 - `use_existing_bins`: if `true`, link existing `info/` and `gene_bins/`; otherwise run `laddr setup` + `laddr binning`.
-- `project_dir`: where LaDDR intermediate files are stored (default `intermediate/laddr`).
+- `project_dir`: where LaDDR intermediate files are stored (default `phenotyping/<dataset>/intermediate/laddr`).
 
 ### Input files
 
@@ -207,9 +189,9 @@ This file, whose path is specified in the config file, is the list of samples to
 
 ### Phenotype files
 
-The phenotyping stage will result in phenotype tables (RNA phenotypes x samples) in `output/unnorm/`, and normalized versions directly in `output/`.
+The phenotyping stage will result in phenotype tables (RNA phenotypes x samples) in `phenotyping/<dataset>/output/unnorm/`, and normalized versions directly in `phenotyping/<dataset>/output/`.
 
-If LaDDR is enabled, additional files are produced:
+If LaDDR is enabled, the dataset directory also contains:
 
 - `output/unnorm/latent_residual.bed`
 - `output/latent_residual.bed.gz`
@@ -246,17 +228,17 @@ ENSG00000279457__1_187577_188130_clu_6_-	ENSG00000279457
 
 ### Pheast
 
-The second stage of Pantry, Pheast, runs downstream genetic analyses such as mapping cis-QTLs and generating TWAS models, on all of the phenotypes generated by Pantry. At this stage, details and files for raw sequencing data, reference data, and phenotyping tools are no longer needed, while genotypes and multiple downstream analyses are now employed. Thus the Pheast stage has its own template directory that is similar in structure to the phenotyping stage, with a config file, snakefiles, and scripts. The phenotyping outputs (BED files and phenotype groups) can be used in place or transfered to a different computer to run Pheast.
+Pheast runs downstream genetic analyses such as cis-QTL mapping and TWAS weight training. It takes genotypes, phenotype BEDs, and grouping files for grouped modalities as inputs. To run it elsewhere, transfer those inputs and the sample list, then set their paths in the manifest.
 
-![Pheast pipeline diagram](pheast/diagram_steps.png)
+![Pheast pipeline diagram](workflow/pheast/diagram_steps.png)
 
 #### Combined-modality cis-QTL mapping
 
-`tensorqtl` has a mode to find conditionally independent cis-QTLs per gene. This can handle data with multiple phenotypes per gene, preventing redundant cis-sQTLs, for example. By combining phenotypes across all modalities into one table and one phenotype groups file, conditionally independent cis-QTL mapping will avoid redundant cis-QTLs across modalities too. A script, `combine_modalities.sh`, is provided to combine phenotype tables into a 'cross_modality' modality. Add (or uncomment) 'cross_modality' to the modality list in the Pheast config, and run `tensorqtl` in the same way as for other grouped phenotype data.
+`tensorqtl` has a mode to find conditionally independent cis-QTLs per gene. This can handle data with multiple phenotypes per gene, preventing redundant cis-sQTLs, for example. By combining phenotypes across all modalities into one table and one phenotype groups file, conditionally independent cis-QTL mapping will avoid redundant cis-QTLs across modalities too. The script `workflow/phenotyping/scripts/combine_modalities.sh` is provided to combine phenotype tables into a 'cross_modality' modality. Add (or uncomment) 'cross_modality' under `pheast.modalities` in the manifest, and run `tensorqtl` in the same way as for other grouped phenotype data.
 
 #### Matching phenotypes to genotypes
 
-For multi-tissue datasets like GTEx where RNA-seq samples have IDs that differ from individual IDs, a script is provided to make the RNA phenotypes compabible with the genotypes. It loads the phenotypes produced in the phenotyping stage, and has several functions, all optional:
+For multi-tissue datasets like GTEx where RNA-seq samples have IDs that differ from individual IDs, a script is provided to make the RNA phenotypes compatible with the genotypes. It loads the phenotypes produced in the phenotyping stage, and has several functions, all optional:
 
 - If a sample ID to individual ID map (tab-delimited, no header) is provided:
   - The samples in the phenotype files will be subsetted to those present in the map.
@@ -266,21 +248,20 @@ For multi-tissue datasets like GTEx where RNA-seq samples have IDs that differ f
   - The individuals will be subsetted to those in the list.
 
 ```sh
-cd pheast
-./scripts/prepare_phenotypes.py \
-    --indir ../phenotyping/output/ \
+python "$PANTRY/workflow/pheast/scripts/prepare_phenotypes.py" \
+    --indir phenotyping/Liver/output/ \
     --outdir input/phenotypes/ \
     --map input/sample_map.txt \
     --individuals input/individuals.txt
 ```
 
-It is recommended to run the script before executing the Pheast snakemake workflow to prepare your phenotype files and save to `input/phenotypes/`. The script is not necessary for the example data, since different inputs for phenotyping and Pheast are provided.
+Run this from the analysis directory before launching Pheast. Set the dataset’s `pheast.phenotype_dir` to `input/phenotypes/` and its `pheast.samples_file` to the list of individual IDs in the prepared BEDs. The Pheast test archive already contains prepared inputs.
 
 #### Pheast output files
 
 TWAS batch workers automatically limit OpenBLAS, OpenMP, MKL, BLIS, and Accelerate to one thread per subprocess; `twas_threads` controls the number of phenotypes fitted concurrently. No shell environment settings are needed. Each phenotype's wall time, including input preparation and cleanup but excluding time queued for a worker, is recorded in `elapsed_seconds` in the batch status table. A sibling `<batch_start>_<batch_end>.timings.tsv` table is updated atomically after every completed phenotype, including scientific skips and failures, so completed timings remain available when a batch fails or is interrupted. An interrupted phenotype has no completed timing.
 
-Pheast will generate, in its own `output/` directory, results in their typical formats, including cis-QTL files directly from `tensorqtl` and TWAS transcriptomic models in the same compressed archive format as the [models provided in the FUSION documentation](http://gusevlab.org/projects/fusion/#download-pre-computed-predictive-models).
+Pheast will generate, in `pheast/<dataset>/output/`, results in their typical formats, including cis-QTL files directly from `tensorqtl` and TWAS transcriptomic models in the same compressed archive format as the [models provided in the FUSION documentation](http://gusevlab.org/projects/fusion/#download-pre-computed-predictive-models).
 
 ## Citing
 

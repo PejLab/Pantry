@@ -1,0 +1,26 @@
+# Paths are relative to the analysis directory.
+datasets:
+  Liver:
+    samples_file: input/samples.txt
+
+phenotyping:
+  fastq_dir: input/fastq
+  fastq_map: input/fastq_map.txt
+  read_length: 100
+  ref_genome: input/reference/genome.fa
+  ref_anno: input/reference/annotation.gtf
+  modality_groups:
+    expression:
+      files: [expression.bed.gz, expression.bed.gz.tbi]
+    splicing:
+      files: [splicing.bed.gz, splicing.bed.gz.tbi, splicing.phenotype_groups.txt]
+
+pheast:
+  # PLINK 1 prefix for the .bed, .bim and .fam files.
+  geno_prefix: input/genotype/panel
+  modalities:
+    expression: {grouped: false}
+    splicing: {grouped: true}
+  analyses:
+    qtl:
+      files: ['{modality}.cis_qtl.txt.gz']

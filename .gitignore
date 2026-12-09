@@ -2,13 +2,14 @@ __pycache__
 .snakemake
 .vscode
 /test_data/
-phenotyping/input/*
-phenotyping/intermediate/*
-phenotyping/output/*
-phenotyping/scripts/latent-rna
-pheast/input/*
-pheast/intermediate/*
-pheast/output/*
+# Local inputs and outputs from runs made before the workflow moved.
+/phenotyping/input/
+/phenotyping/intermediate/
+/phenotyping/output/
+/phenotyping/scripts/latent-rna
+/pheast/input/
+/pheast/intermediate/
+/pheast/output/
 .DS_Store
 Pantry.egg-info
 build
