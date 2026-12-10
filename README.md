@@ -267,7 +267,7 @@ bash "$PANTRY/workflow/phenotyping/scripts/combine_modalities.sh" \
     --output-dir phenotyping/Liver/output expression splicing
 ```
 
-Add `cross_modality: {grouped: true}` under `pheast.modalities`. Configure only cis-QTL outputs in `pheast.analyses` and include `"{modality}.cis_independent_qtl.txt.gz"` under `qtl.files`.
+Add `cross_modality: {grouped: true}` under `pheast.modalities` and include `"{modality}.cis_independent_qtl.txt.gz"` under `qtl.files`. Pheast includes the combined table in cis-QTL mapping by default and runs TWAS, heritability, and trans-QTL mapping for the individual modalities. To run another configured analysis on the combined table, pass its output path explicitly to Snakemake.
 
 ### Run Pheast
 

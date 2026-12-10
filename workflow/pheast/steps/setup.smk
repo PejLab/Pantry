@@ -16,10 +16,6 @@ def validate_config(config: dict):
         if field not in config.keys():
             raise Exception(f'{field} not in config file.')
 
-    # 'cross_modality' pseudomodality should only be used for cross-modality cis-QTL mapping
-    if 'cross_modality' in config['modalities']:
-        if any([x != 'qtl' for x in config['analyses']]) or '{modality}.trans_qtl.txt.gz' in config['analyses']['qtl']['files']:
-            raise ValueError('The "cross_modality" modality should only be used with analysis "qtl" for cross-modality cis-QTL mapping.')
 
 def process_config(config: dict):
     """Prepare user config for use in the pipeline.
@@ -145,11 +141,20 @@ if selected_chroms:
             """
 
 outputs = []
+single_modalities = [modality for modality in modalities if modality != 'cross_modality']
+cis_qtl_suffixes = ('.cis_qtl.txt.gz', '.cis_independent_qtl.txt.gz')
 for analysis, params in analyses.items():
     if analysis == 'qtl':
         outputs.extend(expand(output_dir / analysis / 'genotype_qc.tsv', dataset=datasets))
     for filename in params['files']:
-        outputs.extend(expand(output_dir / analysis / filename, dataset=datasets, modality=modalities))
+        is_cis_qtl = analysis == 'qtl' and filename.endswith(cis_qtl_suffixes)
+        if not is_cis_qtl and filename.startswith('cross_modality.'):
+            continue
+        outputs.extend(expand(
+            output_dir / analysis / filename,
+            dataset=datasets,
+            modality=modalities if is_cis_qtl else single_modalities,
+        ))
 
 qtl_min_allele_count = pheast_config['qtl_min_allele_count']
 qtl_maf_threshold = pheast_config.get('qtl_maf_threshold')

@@ -34,7 +34,7 @@ phenotyping:
   # intermediate_ref_dir: phenotyping/reference
 
   # Combine the normalized BEDs for each dataset for cross-modality cis-QTL mapping.
-  cross_modality: false
+  cross_modality: true
 
   # -----------------------------------------------------------------------------
   # Modality Groups

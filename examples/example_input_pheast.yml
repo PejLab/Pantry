@@ -51,11 +51,11 @@ pheast:
   # Each modality must have a {modality}.bed.gz phenotype table in phenotype_dir.
   # Set grouped: true for modalities with {modality}.phenotype_groups.txt files.
   #
-  # The cross_modality pseudo-modality is only for cross-modality cis-QTL mapping.
+  # The default targets use cross_modality for cis-QTL mapping.
   # Set phenotyping.cross_modality: true to generate the combined BED and groups.
   modalities:
-    # cross_modality:
-    #   grouped: true
+    cross_modality:
+      grouped: true
     alt_polyA:
       grouped: true
     alt_TSS:
@@ -77,7 +77,7 @@ pheast:
   # Analyses
   # -----------------------------------------------------------------------------
   # Each analysis loads steps/{analysis}.smk and writes to pheast/Geuvadis/output/{analysis}/.
-  # The {modality} placeholder is expanded for every modality listed above.
+  # Default {modality} targets include cross_modality only for cis-QTL outputs.
   analyses:
     heritability:
       files:

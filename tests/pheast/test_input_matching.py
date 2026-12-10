@@ -11,6 +11,64 @@ SCRIPTS = Path(__file__).resolve().parents[2] / "workflow/pheast/scripts"
 SNAKEFILE = SCRIPTS.parents[1] / "pheast.smk"
 
 
+def test_pheast_cross_modality_default_and_explicit_targets(tmp_path):
+    (tmp_path / "samples.txt").write_text("001\n")
+    (tmp_path / "panel.fam").write_text("familyA 001 0 0 0 -9\n")
+    (tmp_path / "panel.bim").write_text("chr1 var1 0 10 A T\n")
+    (tmp_path / "panel.bed").touch()
+    rows = {
+        "expression": "chr1\t9\t10\texpression~gene\t1\n",
+        "splicing": "chr1\t9\t10\tsplicing~gene__chr1_15-20_plus\t2\n",
+    }
+    for modality in ("expression", "splicing", "cross_modality"):
+        with gzip.open(tmp_path / f"{modality}.bed.gz", "wt") as handle:
+            handle.write("#chr\tstart\tend\tphenotype_id\t001\n")
+            handle.write("".join(rows.values()) if modality == "cross_modality" else rows[modality])
+        (tmp_path / f"{modality}.bed.gz.tbi").touch()
+    (tmp_path / "cross_modality.phenotype_groups.txt").write_text(
+        "expression~gene\tgene\nsplicing~gene__chr1_15-20_plus\tgene\n"
+    )
+    config = """\
+datasets:
+  Tissue:
+    samples_file: samples.txt
+pheast:
+  geno_prefix: panel
+  phenotype_dir: .
+  modalities:
+    expression: {grouped: false}
+    splicing: {grouped: false}
+    cross_modality: {grouped: true}
+  analyses:
+    twas:
+      files: ['{modality}.tar.bz2']
+    heritability:
+      files: ['{modality}.hsq.tsv']
+    qtl:
+      files:
+        - '{modality}.trans_qtl.txt.gz'
+"""
+    config_path = tmp_path / "project.yml"
+    config_path.write_text(config + "        - '{modality}.cis_independent_qtl.txt.gz'\n")
+    command = ["snakemake", "-s", str(SNAKEFILE), "--configfile", str(config_path), "--cores", "1", "-n"]
+    run = subprocess.run(command, cwd=tmp_path, check=True, capture_output=True, text=True)
+    plan = run.stdout + run.stderr
+    for modality in ("expression", "splicing", "cross_modality"):
+        assert f"output/qtl/{modality}.cis_qtl.txt.gz" in plan
+        assert f"output/qtl/{modality}.cis_independent_qtl.txt.gz" in plan
+    other_outputs = ("twas/{}.tar.bz2", "heritability/{}.hsq.tsv", "qtl/{}.trans_qtl.txt.gz")
+    for output in other_outputs:
+        for modality in ("expression", "splicing"):
+            assert "output/" + output.format(modality) in plan
+        assert "output/" + output.format("cross_modality") not in plan
+
+    config_path.write_text(config)
+    targets = [f"pheast/Tissue/output/{output.format('cross_modality')}" for output in other_outputs]
+    run = subprocess.run(command + targets, cwd=tmp_path, check=True, capture_output=True, text=True)
+    for target in targets:
+        assert f"output: {target}" in run.stdout + run.stderr
+
+
 def test_pheast_chromosome_selection_and_duplicate_iids(tmp_path):
     (tmp_path / "samples.txt").write_text("002\n001\n")
     fam = tmp_path / "panel.fam"
