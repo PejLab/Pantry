@@ -23,12 +23,12 @@ For optional [LaDDR latent residual phenotypes](https://www.biorxiv.org/content/
 
 ### Configure and run one dataset
 
-Create an analysis directory, then copy the [single-dataset manifest](examples/single-dataset.yml) into it. Edit the sample list, input paths, and stage settings for your data. The example uses `Liver` as the dataset name. Relative paths in the manifest are resolved from the analysis directory.
+Create an analysis directory, then copy the [single-dataset manifest](examples/single_dataset.yml) into it. Edit the sample list, input paths, and stage settings for your data. The example uses `Liver` as the dataset name. Relative paths in the manifest are resolved from the analysis directory.
 
 ```sh
 mkdir my-analysis
 cd my-analysis
-cp "$PANTRY/examples/single-dataset.yml" project.yml
+cp "$PANTRY/examples/single_dataset.yml" project.yml
 
 conda activate pantry
 snakemake -s "$PANTRY/workflow/phenotyping.smk" --configfile project.yml --profile slurm
@@ -43,7 +43,7 @@ Each stage writes to `<stage>/<dataset>/intermediate/` and `<stage>/<dataset>/ou
 
 ### Add more datasets
 
-See the [multi-dataset manifest](examples/multi-dataset.yml) for an example with two tissues. List each dataset under `datasets` with its `samples_file`. Sample IDs must be unique within each dataset and may repeat across datasets. Configure modalities and analyses once in the top-level stage sections. Under `datasets.<dataset>.phenotyping`, you can override `samples_file`, `fastq_map`, `fastq_dir`, `read_length`, or `paired_end`. Under `datasets.<dataset>.pheast`, you can override `samples_file` or `phenotype_dir`.
+See the [multi-dataset manifest](examples/multi_dataset.yml) for an example with two tissues. List each dataset under `datasets` with its `samples_file`. Sample IDs must be unique within each dataset and may repeat across datasets. Configure modalities and analyses once in the top-level stage sections. Under `datasets.<dataset>.phenotyping`, you can override `samples_file`, `fastq_map`, `fastq_dir`, `read_length`, or `paired_end`. Under `datasets.<dataset>.pheast`, you can override `samples_file` or `phenotype_dir`.
 
 Phenotyping datasets in a project share a genome FASTA and GTF. Generated reference files go in `phenotyping/reference/` unless you set `intermediate_ref_dir`. Each distinct read length uses a separate STAR index.
 
@@ -83,29 +83,46 @@ max-status-checks-per-second: 5
 
 The example assigns tensorQTL rules to GPU nodes. Snakemake lists jobs for all datasets under the same rule name, so a profile setting for `tensorqtl_cis` applies across datasets.
 
-## Run on test data
+## Run the Geuvadis examples
 
-The Geuvadis test archives use different sample sets. Run them in separate analysis directories using the same entry points as above.
+Use the Geuvadis example data to check your Pantry installation. The two archives use different sample sets, so unpack each into its own analysis directory. Each archive supplies the `input/` directory expected by its manifest.
 
-The phenotyping archive contains RNA-seq reads from 16 samples, restricted to reads mapping to the first 2 Mb of `chr1`. Download [test_input_phenotyping.tar.gz](https://www.dropbox.com/scl/fi/5c4yjrqji9catsazc8nxd/test_input_phenotyping.tar.gz?rlkey=jsppnzu4cdls9fp5z3xxm1i37&dl=0) into an empty analysis directory and run:
+### Phenotyping
+
+The phenotyping example contains RNA-seq reads from 16 samples, restricted to reads mapping to the first 2 Mb of `chr1`. Save the downloaded archive as `example_input_phenotyping.tar.gz` in an empty analysis directory. [Download phenotyping example data](https://www.dropbox.com/scl/fi/4i0fg4c3nyjsm18ni15q6/example_input_phenotyping.tar.gz?rlkey=mj5rvuk3m0c2t0j8qbgysgce6&st=g1wbqfw0&dl=0)
 
 ```sh
-tar -xzf test_input_phenotyping.tar.gz
-cp "$PANTRY/examples/geuvadis-phenotyping.yml" project.yml
+tar -xzf example_input_phenotyping.tar.gz
+cp "$PANTRY/examples/example_input_phenotyping.yml" project.yml
 conda activate pantry
 snakemake -s "$PANTRY/workflow/phenotyping.smk" --configfile project.yml --cores 1 -n
 ```
 
-The Pheast archive contains prepared phenotypes and `chr1` genotypes for 445 samples. Download [test_input_pheast.tar.gz](https://www.dropbox.com/scl/fi/5k2ybqyrtmjll2ig6nnxv/test_input_pheast.tar.gz?rlkey=yzybnhb60b3yxoebrhsoaoumz&dl=0) into a second empty analysis directory and run:
+### Pheast
+
+The Pheast example contains prepared phenotypes and `chr1` genotypes for 445 samples, which supports LD pruning and gives enough power to detect some cis-QTLs. Save the downloaded archive as `example_input_pheast.tar.gz` in a second empty analysis directory. [Download Pheast example data](https://www.dropbox.com/scl/fi/apex7knpxiyp1x7fy2g2q/example_input_pheast.tar.gz?rlkey=wc2iaslac1avlnyq6p44f38dh&st=rjt3vqir&dl=0)
 
 ```sh
-tar -xzf test_input_pheast.tar.gz
-cp "$PANTRY/examples/geuvadis-pheast.yml" project.yml
+tar -xzf example_input_pheast.tar.gz
+cp "$PANTRY/examples/example_input_pheast.yml" project.yml
 conda activate pheast
 snakemake -s "$PANTRY/workflow/pheast.smk" --configfile project.yml --cores 1 -n
 ```
 
-Remove `-n` to execute the workflow. For a multi-dataset splicing smoke test, run `bash "$PANTRY/tests/prepare_rat.sh"` in an empty analysis directory. Place `test_data_rat` and `test_data_rat_pheast` under the checkout's `test_data/` directory or pass their parent directory as the first argument. The script writes a manifest, two overlapping sample lists, and links to the supplied alignments. The small subsets are suitable for testing phenotyping, Pheast covariates, genotype QC, and a QTL dry run. Association testing needs a larger cohort.
+Remove `-n` to execute either workflow. To run on a cluster, replace `--cores 1` with `--profile slurm` using the profile described above.
+
+### Developer fixtures and scripts
+
+The checkout's ignored `examples/data/` directory can hold local archives and unpacked analyses. To rebuild the Geuvadis archives from the full source data, run the preparation scripts in separate empty build directories. The phenotyping script takes the paired-end FASTQ map, indexed BAMs with chromosome `1`, the GRCh38 FASTA, the Ensembl 106 GTF, and the RNA editing site BED. The Pheast script takes indexed phenotype BEDs and their group tables, the sample list, the PLINK genotype prefix, and the LD SNP list.
+
+```sh
+bash "$PANTRY/examples/scripts/prepare_geuvadis_phenotyping.sh" FASTQ_DIR FASTQ_MAP BAM_DIR GENOME_FASTA ANNOTATION_GTF EDIT_SITES_BED
+bash "$PANTRY/examples/scripts/prepare_geuvadis_pheast.sh" PHENOTYPE_DIR SAMPLES_FILE PLINK_PREFIX LD_SNP_LIST
+```
+
+The local rat test fixture exercises joint splicing with an overlapping sample ID across datasets. Store the fixture files in `examples/data/rat_phenotyping/input/` and `examples/data/rat_pheast/input/`. Run `bash "$PANTRY/tests/prepare_rat.sh"` in an empty analysis directory to generate `project.yml`, write the sample lists under `input/`, and link the alignments. If the fixture directories are stored elsewhere, pass their common parent to the script. Run phenotyping before a Pheast dry run so each dataset has a splicing BED.
+
+To render a rule graph, run `bash "$PANTRY/examples/scripts/pipeline_diagram.sh" phenotyping --cores 1` from the phenotyping analysis directory. Use `pheast` from the Pheast analysis directory with the phenotype BEDs in place. The script writes `phenotyping_diagram.png` or `pheast_diagram.png` and requires Graphviz.
 
 ## Description
 
@@ -134,7 +151,7 @@ Pantry also includes an optional LaDDR add-on in `workflow/phenotyping/steps/lad
 
 ### Config file
 
-The [phenotyping](examples/geuvadis-phenotyping.yml) and [Pheast](examples/geuvadis-pheast.yml) test manifests show additional settings for each stage.
+The Geuvadis example manifests show additional settings for each stage. [Phenotyping](examples/example_input_phenotyping.yml) · [Pheast](examples/example_input_pheast.yml)
 
 Add `laddr` under `phenotyping` to enable latent residual phenotypes. Key options include:
 
@@ -255,7 +272,7 @@ python "$PANTRY/workflow/pheast/scripts/prepare_phenotypes.py" \
     --individuals input/individuals.txt
 ```
 
-Run this from the analysis directory before launching Pheast. Set the dataset’s `pheast.phenotype_dir` to `input/phenotypes/` and its `pheast.samples_file` to the list of individual IDs in the prepared BEDs. The Pheast test archive already contains prepared inputs.
+Run this from the analysis directory before launching Pheast. Set the dataset’s `pheast.phenotype_dir` to `input/phenotypes/` and its `pheast.samples_file` to the list of individual IDs in the prepared BEDs. The Geuvadis Pheast example archive already contains prepared inputs.
 
 #### Pheast output files
 

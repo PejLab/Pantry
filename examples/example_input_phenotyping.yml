@@ -1,4 +1,4 @@
-# Manifest for the Geuvadis phenotyping test archive.
+# Manifest for the Geuvadis phenotyping example archive.
 datasets:
   Geuvadis:
     samples_file: input/samples.txt
@@ -21,20 +21,16 @@ phenotyping:
   # -----------------------------------------------------------------------------
   # Reference Files
   # -----------------------------------------------------------------------------
-  # Reference genome FASTA. Download and unzip before running, e.g.:
-  # http://ftp.ensembl.org/pub/release-106/fasta/homo_sapiens/dna/Homo_sapiens.GRCh38.dna.primary_assembly.fa.gz
+  # Reference genome FASTA supplied in the archive.
   ref_genome: input/ref/Homo_sapiens.GRCh38.dna.primary_assembly.chr1_0-2Mb.fa
 
-  # Gene annotation GTF. Download and unzip before running, e.g.:
-  # http://ftp.ensembl.org/pub/release-106/gtf/homo_sapiens/Homo_sapiens.GRCh38.106.gtf.gz
+  # Gene annotation GTF supplied in the archive.
   ref_anno: input/ref/Homo_sapiens.GRCh38.106.chr1_0-2Mb.gtf
 
   # -----------------------------------------------------------------------------
   # Shared Options
   # -----------------------------------------------------------------------------
-  # Path to generated intermediate reference files. By default this is inside
-  # intermediate_dir, but it can be shared across dataset runs with the same
-  # reference and parameters.
+  # Path to generated reference files shared by datasets in this analysis.
   # intermediate_ref_dir: phenotyping/reference
 
   # -----------------------------------------------------------------------------

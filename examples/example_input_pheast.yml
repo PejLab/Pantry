@@ -1,4 +1,4 @@
-# Manifest for the Geuvadis pheast test archive.
+# Manifest for the Geuvadis Pheast example archive.
 datasets:
   Geuvadis:
     samples_file: input/samples.txt
@@ -17,9 +17,6 @@ pheast:
   # PLINK 1 genotype prefix. The .bed, .bim, and .fam files must share this prefix.
   geno_prefix: input/GEUVADIS.445_samples.GRCh38.chr1_120Mb
 
-  # -----------------------------------------------------------------------------
-  # Shared Options
-  # -----------------------------------------------------------------------------
   # -----------------------------------------------------------------------------
   # QTL Options
   # -----------------------------------------------------------------------------

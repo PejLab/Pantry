@@ -3,25 +3,25 @@
 # fixture, split with one overlapping animal to exercise repeated sample IDs.
 set -euo pipefail
 repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-data_root=${1:-"$repo_dir/test_data"}
-rna=$(realpath "$data_root/test_data_rat")
-geno=$(realpath "$data_root/test_data_rat_pheast")/geno.chr1
-mkdir -p inputs
-sed -n '1,9p' "$rna/samples.txt" > inputs/first.txt
-sed -n '9,$p' "$rna/samples.txt" > inputs/second.txt
+data_root=${1:-"$repo_dir/examples/data"}
+rna=$(realpath "$data_root/rat_phenotyping/input")
+geno=$(realpath "$data_root/rat_pheast/input")/geno.chr1
+mkdir -p input
+sed -n '1,9p' "$rna/samples.txt" > input/first.txt
+sed -n '9,$p' "$rna/samples.txt" > input/second.txt
 for dataset in first second; do
     aligned="phenotyping/$dataset/intermediate/star_out"
     mkdir -p "$aligned"
     while read -r sample; do
         ln -s "$rna/bam/$sample.Aligned.sortedByCoord.out.bam" "$aligned/"
-    done < "inputs/$dataset.txt"
+    done < "input/$dataset.txt"
 done
 cat > project.yml <<YAML
 datasets:
   first:
-    samples_file: inputs/first.txt
+    samples_file: input/first.txt
   second:
-    samples_file: inputs/second.txt
+    samples_file: input/second.txt
 splicing_groups:
   rat: [first, second]
 phenotyping:

@@ -1,13 +1,11 @@
 __pycache__
 .snakemake
 .vscode
-/test_data/
-# Local inputs and outputs from runs made before the workflow moved.
-/phenotyping/input/
+/examples/data/
+# Local results from runs made before the workflow moved.
 /phenotyping/intermediate/
 /phenotyping/output/
 /phenotyping/scripts/latent-rna
-/pheast/input/
 /pheast/intermediate/
 /pheast/output/
 .DS_Store
