@@ -174,6 +174,7 @@ rule extract_retained_introns:
 rule assemble_intron_retention_bed:
     """Convert MAJIQ retained-intron PSI values into BED format."""
     input:
+        script = pantry_scripts / 'assemble_bed.py',
         ir = rules.extract_retained_introns.output,
         ref_anno = ref_anno,
     output:
@@ -185,7 +186,7 @@ rule assemble_intron_retention_bed:
     shell:
         """
         mkdir -p {params.unnorm_dir}
-        python3 {pantry_scripts:q}/assemble_bed.py intron-retention \
+        python3 {input.script:q} intron-retention \
             --input {input.ir} \
             --ref-anno {input.ref_anno} \
             --output {output.bed}
@@ -210,21 +211,4 @@ rule normalize_intron_retention:
             --samples {input.samples} \
             --output {params.bed}
         bgzip {params.bed}
-        """
-
-
-rule pheno_groups_intron_retention:
-    """Group retained-intron phenotypes by gene for tensorQTL."""
-    localrule: True
-    input:
-        output_dir / 'intron_retention.bed.gz',
-    output:
-        output_dir / 'intron_retention.phenotype_groups.txt',
-    shell:
-        """
-        zcat < {input} \
-            | tail -n +2 \
-            | cut -f4 \
-            | awk '{{ g=$1; sub(/__.*$/, "", g); print $1 "\t" g }}' \
-            > {output}
         """

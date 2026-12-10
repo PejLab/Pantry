@@ -145,6 +145,7 @@ rule alt_TSS_polyA_kallisto:
 rule assemble_alt_TSS_polyA_bed:
     """Assemble kallisto log2 and tpm outputs into alt TSS/polyA BED files"""
     input:
+        script = pantry_scripts / 'assemble_bed.py',
         kallisto = lambda w: expand(
             str(interm_dir / 'alt_TSS_polyA' / 'grp_{grp}.{position}' / '{sample_id}' / 'abundance.tsv'),
             grp=[1, 2],
@@ -165,7 +166,8 @@ rule assemble_alt_TSS_polyA_bed:
     shell:
         """
         mkdir -p {params.unnorm_dir}
-        python3 {pantry_scripts:q}/assemble_bed.py alt-tss-polya \
+        python3 {input.script:q} alt-tss-polya \
+            --modality alt_{wildcards.type} \
             --group1-dir {params.alt_group1_pos_dir} \
             --group2-dir {params.alt_group2_pos_dir} \
             --samples {input.samples} \
@@ -189,20 +191,4 @@ rule normalize_alt_TSS_polyA:
             --samples {input.samples} \
             --output {params.bed}
         bgzip {params.bed}
-        """
-
-rule pheno_groups_alt_TSS_polyA:
-    """Group phenotypes by gene for tensorQTL"""
-    localrule: True
-    input:
-        output_dir / 'alt_{type}.bed.gz',
-    output:
-        output_dir / 'alt_{type}.phenotype_groups.txt',
-    shell:
-        """
-        zcat < {input} \
-            | tail -n +2 \
-            | cut -f4 \
-            | awk '{{ g=$1; sub(/__.*$/, "", g); print $1 "\\t" g }}' \
-            > {output}
         """

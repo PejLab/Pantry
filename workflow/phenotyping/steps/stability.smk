@@ -51,6 +51,7 @@ rule run_featureCounts:
 rule assemble_stability_bed:
     """Assemble exon to intron read ratios into mRNA stability BED file"""
     input:
+        script = pantry_scripts / 'assemble_bed.py',
         exon = lambda w: sample_inputs(interm_dir / 'stability' / '{sample_id}.exonic.counts.txt', w.dataset),
         intron = lambda w: sample_inputs(interm_dir / 'stability' / '{sample_id}.intronic.counts.txt', w.dataset),
         samples = dataset_samples_file,
@@ -65,7 +66,7 @@ rule assemble_stability_bed:
     shell:
         """
         mkdir -p {params.unnorm_dir}
-        python3 {pantry_scripts:q}/assemble_bed.py stability \
+        python3 {input.script:q} stability \
             --input-dir {params.stab_dir} \
             --samples {input.samples} \
             --ref-anno {input.ref_anno} \

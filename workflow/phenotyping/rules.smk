@@ -67,6 +67,17 @@ rule index_bed:
     shell:
         'tabix {input}'
 
+rule phenotype_groups:
+    """Group phenotypes by reference gene ID for TensorQTL."""
+    localrule: True
+    input:
+        bed = output_dir / '{pheno}.bed.gz',
+        parser = pantry_scripts / 'phenotype_ids.awk',
+    output:
+        output_dir / '{pheno}.phenotype_groups.txt'
+    shell:
+        'zcat {input.bed:q} | awk -f {input.parser:q} > {output:q}'
+
 rule index_fasta:
     """Index a FASTA file, e.g. to get chromosome lengths from reference genome."""
     input:

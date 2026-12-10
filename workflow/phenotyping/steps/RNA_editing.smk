@@ -54,6 +54,7 @@ rule map_edit_sites_to_genes:
 rule prepare_RNA_editing_phenotypes:
     localrule: True
     input:
+        script = pantry_scripts / 'RNA_editing' / 'prepare_rna_editing_phenotypes.py',
         matrix = interm_dir / 'RNA_editing' / 'edit_site_matrix.tsv',
         edit_sites_to_genes = ref_dir / 'edit_sites_to_genes.tsv',
     output:
@@ -64,7 +65,7 @@ rule prepare_RNA_editing_phenotypes:
         correlation_threshold = edit_sites_correlation_threshold,
     shell:
         """
-        python3 {pantry_scripts:q}/RNA_editing/prepare_rna_editing_phenotypes.py \
+        python3 {input.script:q} \
             --edit-matrix {input.matrix} \
             --site-to-gene {input.edit_sites_to_genes} \
             --output-matrix {output.matrix} \
@@ -76,6 +77,7 @@ rule prepare_RNA_editing_phenotypes:
 rule assemble_RNA_editing_bed:
     """Convert RNA editing matrix into BED file"""
     input:
+        script = pantry_scripts / 'assemble_bed.py',
         matrix = interm_dir / 'RNA_editing' / 'phenotype_matrix.tsv',
         ref_anno = ref_anno,
     output:
@@ -87,7 +89,7 @@ rule assemble_RNA_editing_bed:
     shell:
         """
         mkdir -p {params.unnorm_dir}
-        python3 {pantry_scripts:q}/assemble_bed.py rna-editing \
+        python3 {input.script:q} rna-editing \
             --input {input.matrix} \
             --ref-anno {input.ref_anno} \
             --output {output.bed}
@@ -109,20 +111,4 @@ rule normalize_RNA_editing:
             --samples {input.samples} \
             --output {params.bed}
         bgzip {params.bed}
-        """
-
-rule pheno_groups_RNA_editing:
-    """Group phenotypes by gene for tensorQTL"""
-    localrule: True
-    input:
-        output_dir / 'RNA_editing.bed.gz',
-    output:
-        output_dir / 'RNA_editing.phenotype_groups.txt',
-    shell:
-        """
-        zcat < {input} \
-            | tail -n +2 \
-            | cut -f4 \
-            | awk '{{ g=$1; sub(/__.*$/, "", g); print $1 "\t" g }}' \
-            > {output}
         """

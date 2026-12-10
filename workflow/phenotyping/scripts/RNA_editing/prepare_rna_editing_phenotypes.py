@@ -51,7 +51,7 @@ def filter_and_impute_sites(edit_levels: pd.DataFrame, max_missing_fraction: flo
 
 def cluster_sites(edit_levels: pd.DataFrame, threshold: float) -> dict[str, list[str]]:
     if edit_levels.shape[0] == 1:
-        return {"Cluster_1": edit_levels.index.tolist()}
+        return {"cluster_1": edit_levels.index.tolist()}
 
     corr = edit_levels.T.corr().fillna(0).clip(lower=-1.0, upper=1.0)
     dist = 1 - corr
@@ -62,7 +62,7 @@ def cluster_sites(edit_levels: pd.DataFrame, threshold: float) -> dict[str, list
     linkage_matrix = linkage(dist_matrix, method="average")
     cluster_labels = fcluster(linkage_matrix, t=1 - threshold, criterion="distance")
     for site_id, label in zip(edit_levels.index, cluster_labels):
-        clusters[f"Cluster_{label}"].append(site_id)
+        clusters[f"cluster_{label}"].append(site_id)
     return dict(clusters)
 
 
@@ -75,6 +75,7 @@ def main():
         sep="\t",
         header=None,
         names=["site", "gene_id"],
+        dtype=str,
     )
 
     edit_levels = ratios_to_fractions(matrix)
@@ -95,11 +96,8 @@ def main():
         else:
             clusters = {site_id: [site_id] for site_id in gene_matrix.index}
 
-        for cluster_id, cluster_sites_ids in sorted(clusters.items()):
-            if args.cluster:
-                phenotype_id = f"{gene_id}__RNAedit_{cluster_id}"
-            else:
-                phenotype_id = f"{gene_id}__{cluster_id}"
+        for feature, cluster_sites_ids in sorted(clusters.items()):
+            phenotype_id = f"RNA_editing~{gene_id}__{feature}"
 
             cluster_mean = gene_matrix.loc[cluster_sites_ids].mean(axis=0)
             output_rows.append(pd.DataFrame([cluster_mean], index=[phenotype_id]))

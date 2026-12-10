@@ -6,6 +6,24 @@ from gtfparse import read_gtf
 import numpy as np
 import pandas as pd
 
+def write_bed(df: pd.DataFrame, sample_ids: list, bed: Path):
+    ids = df['phenotype_id']
+    payload = ids.str.extract(r'^[^~]+~([^~]+)$', expand=False)
+    genes = payload.str.split('__', n=1).str[0]
+    if genes.isna().any() or not genes.eq(df['gene_id']).all():
+        raise ValueError(f'Invalid phenotype ID or ambiguous gene ID for {bed}')
+    duplicates = ids[ids.duplicated()].unique()
+    if len(duplicates):
+        raise ValueError(f'Duplicate phenotype IDs for {bed}: {duplicates[:5].tolist()}')
+    df[['#chr', 'start', 'end', 'phenotype_id'] + sample_ids].to_csv(
+        bed, sep='\t', index=False, float_format='%g'
+    )
+
+
+def interval_feature(chrom: pd.Series, start: pd.Series, end: pd.Series, strand: pd.Series) -> pd.Series:
+    return chrom + '_' + start + '-' + end + '_' + strand.replace({'+': 'plus', '-': 'minus'})
+
+
 def load_tss(ref_anno: Path) -> pd.DataFrame:
     """Load TSS annotations from GTF file
     
@@ -94,7 +112,7 @@ def load_kallisto(sample_ids: list, kallisto_dir: Path, units: str) -> pd.DataFr
         counts.append(d)
     return pd.concat(counts, axis=1)
 
-def assemble_alt_TSS_polyA(sample_ids: list, group1_dir: Path, group2_dir: Path, units: str, ref_anno: Path, bed: Path, min_frac: float = 0.05, max_frac: float = 0.95):
+def assemble_alt_TSS_polyA(sample_ids: list, group1_dir: Path, group2_dir: Path, units: str, ref_anno: Path, bed: Path, min_frac: float = 0.05, max_frac: float = 0.95, *, modality: str):
     """Assemble txrevise-based kallisto outputs into BED file
     
     By default, txrevise produces two sets of annotations per annotation type.
@@ -105,8 +123,8 @@ def assemble_alt_TSS_polyA(sample_ids: list, group1_dir: Path, group2_dir: Path,
     df2 = load_kallisto(sample_ids, group2_dir, units)
 
     # This assumes target_id is e.g. {gene_id}.grp_1.downstream.{transcript_id}
-    df1['gene_id'] = df1.index.str.split('.grp_').str[0]
-    df2['gene_id'] = df2.index.str.split('.grp_').str[0]
+    df1['gene_id'] = df1.index.str.split('.grp_', n=1, regex=False).str[0]
+    df2['gene_id'] = df2.index.str.split('.grp_', n=1, regex=False).str[0]
 
     # Calculate proportion of each transcript in each gene_id:
     gene_ids = df1['gene_id'] # groupby/apply removes gene_id, so save it to add back
@@ -122,19 +140,19 @@ def assemble_alt_TSS_polyA(sample_ids: list, group1_dir: Path, group2_dir: Path,
     df2 = df2.join(gene_ids, how='left')
 
     df = pd.concat([df1, df2], axis=0)
-    # Use __ to separate gene ID from other info in phenotype IDs
-    df.index = df.index.str.replace('.grp_', '__grp_', 1)
-    # Replace period separators for easier parsing in case of periods in transcript IDs
-    df.index = df.index.str.replace('.upstream.', '_upstream_', 1)
-    df.index = df.index.str.replace('.downstream.', '_downstream_', 1)
-    df.index = df.index.rename('phenotype_id')
-    df = df.reset_index()
+    position = {'alt_TSS': 'upstream', 'alt_polyA': 'downstream'}[modality]
+    features = df.index.str.extract(rf'\.grp_([12])\.{position}\.(.+)$')
+    if features.isna().any().any():
+        raise ValueError(f'Unexpected txrevise target IDs for {modality}')
+    df['phenotype_id'] = (
+        modality + '~' + df['gene_id'] + '__grp' + features[0].to_numpy()
+        + '_' + features[1].to_numpy()
+    )
 
     # Use gene's TSS for all of its isoforms:
     anno = load_tss(ref_anno)
-    df = anno.merge(df.reset_index(), on='gene_id', how='inner')
-    df = df[['#chr', 'start', 'end', 'phenotype_id'] + sample_ids]
-    df.to_csv(bed, sep='\t', index=False, float_format='%g')
+    df = anno.merge(df, on='gene_id', how='inner')
+    write_bed(df, sample_ids, bed)
 
 def assemble_expression(sample_ids: list, kallisto_dir: Path, units: str, ref_anno: Path, bed_iso: Path, bed_gene: Path, min_count: int = 10, min_frac: float = 0.05, max_frac: float = 0.95, log2_expr: bool = False):
     """Assemble kallisto est_counts or tpm outputs into isoform- and gene-level BED files
@@ -173,14 +191,12 @@ def assemble_expression(sample_ids: list, kallisto_dir: Path, units: str, ref_an
 
     anno = load_tss(ref_anno)
     df_iso = anno.merge(df_iso.reset_index(), on='gene_id', how='inner')
-    df_iso['phenotype_id'] = df_iso['gene_id'] + '__' + df_iso['transcript_id']
-    df_iso = df_iso[['#chr', 'start', 'end', 'phenotype_id'] + sample_ids]
-    df_iso.to_csv(bed_iso, sep='\t', index=False, float_format='%g')
+    df_iso['phenotype_id'] = 'isoforms~' + df_iso['gene_id'] + '__' + df_iso['transcript_id']
+    write_bed(df_iso, sample_ids, bed_iso)
 
     df_gene = anno.merge(df_gene.reset_index(), on='gene_id', how='inner')
-    df_gene = df_gene.rename(columns={'gene_id': 'phenotype_id'})
-    df_gene = df_gene[['#chr', 'start', 'end', 'phenotype_id'] + sample_ids]
-    df_gene.to_csv(bed_gene, sep='\t', index=False, float_format='%g')
+    df_gene['phenotype_id'] = 'expression~' + df_gene['gene_id']
+    write_bed(df_gene, sample_ids, bed_gene)
 
 def assemble_latent(data: Path, ref_anno: Path, bed: Path):
     """Convert latent RNA phenotyping output into BED file"""
@@ -188,21 +204,21 @@ def assemble_latent(data: Path, ref_anno: Path, bed: Path):
     sample_ids = list(df.columns[2:])
     anno = load_tss(ref_anno)
     df = anno.merge(df, on='gene_id', how='inner')
-    df['phenotype_id'] = df['gene_id'] + '__' + df['PC']
-    df = df[['#chr', 'start', 'end', 'phenotype_id'] + sample_ids]
-    df.to_csv(bed, sep='\t', index=False, float_format='%g')
+    df['phenotype_id'] = 'latent_residual~' + df['gene_id'] + '__' + df['PC']
+    write_bed(df, sample_ids, bed)
 
 def assemble_RNA_editing(data: Path, ref_anno: Path, bed: Path):
     """Convert prepared RNA editing phenotype matrix into BED file."""
     df = pd.read_csv(data, sep='\t')
     sample_ids = list(df.columns[1:])
     df = df.rename(columns={df.columns[0]: 'phenotype_id'})
-    df['gene_id'] = df['phenotype_id'].str.replace(r'__.*$', '', regex=True)
+    df['gene_id'] = df['phenotype_id'].str.extract(r'^RNA_editing~([^~]+?)__[^~]+$', expand=False)
+    if df['gene_id'].isna().any():
+        raise ValueError('Expected RNA_editing~gene__feature IDs from prepare_rna_editing_phenotypes.py')
 
     anno = load_tss(ref_anno)
     df = anno.merge(df, on='gene_id', how='inner')
-    df = df[['#chr', 'start', 'end', 'phenotype_id'] + sample_ids]
-    df.to_csv(bed, sep='\t', index=False, float_format='%g')
+    write_bed(df, sample_ids, bed)
 
 def annotate_splicing_clusters(clusters: Path, ref_anno: Path, output: Path):
     introns = []
@@ -237,10 +253,10 @@ def assemble_splicing(counts: Path, ref_anno: Path, bed: Path, min_frac: float =
 
     anno = load_tss(ref_anno)
     df = anno.merge(df, on='gene_id', how='inner')
-    df['intron'] = df['intron'].str.replace(':', '_')
-    df['phenotype_id'] = df['gene_id'] + '__' + df['intron']
-    df = df[['#chr', 'start', 'end', 'phenotype_id'] + sample_ids]
-    df.to_csv(bed, sep='\t', index=False, float_format='%g')
+    parts = df['intron'].str.extract(r'^([^:]+):(\d+):(\d+):clu_\d+_(.+)$')
+    feature = interval_feature(parts[0], parts[1], parts[2], parts[3])
+    df['phenotype_id'] = 'splicing~' + df['gene_id'] + '__' + feature
+    write_bed(df, sample_ids, bed)
 
 def assemble_intron_retention(data: Path, ref_anno: Path, bed: Path):
     """Convert retained-intron PSI values from MAJIQ into BED format."""
@@ -267,22 +283,13 @@ def assemble_intron_retention(data: Path, ref_anno: Path, bed: Path):
 
     if 'gene_id_base' not in df.columns:
         df['gene_id_base'] = df['gene_id'].astype(str).str.split('.').str[0]
-    if 'majiq_ir_id' not in df.columns:
-        df['majiq_ir_id'] = (
-            'IR:' + df['gene_id_base'].astype(str)
-            + ':' + df['seqid'].astype(str)
-            + ':' + df['start'].astype(int).astype(str)
-            + ':' + df['end'].astype(int).astype(str)
-            + ':' + df['strand'].astype(str)
-            + ':' + df.index.astype(str)
-        )
-
-    anno = load_tss_with_gene_id_base(ref_anno).rename(columns={'gene_id': 'tss_gene_id'})
-    df = anno.merge(df, on='gene_id_base', how='inner')
-    df['phenotype_id'] = df['tss_gene_id'] + '__' + df['majiq_ir_id'].str.replace(':', '_', regex=False)
-    df = df[['#chr', 'start_x', 'end_x', 'phenotype_id'] + sample_ids]
-    df = df.rename(columns={'start_x': 'start', 'end_x': 'end'})
-    df.to_csv(bed, sep='\t', index=False, float_format='%g')
+    df['feature'] = interval_feature(
+        df['seqid'], df['start'].astype(int).astype(str), df['end'].astype(int).astype(str), df['strand']
+    ) + '_' + df['event_type']
+    anno = load_tss_with_gene_id_base(ref_anno)
+    df = anno.merge(df[['gene_id_base', 'feature'] + sample_ids], on='gene_id_base', how='inner')
+    df['phenotype_id'] = 'intron_retention~' + df['gene_id'] + '__' + df['feature']
+    write_bed(df, sample_ids, bed)
 
 def load_featureCounts(sample_ids: list, counts_dir: Path, feature: str, min_count: int = 10) -> pd.DataFrame:
     """Assemble featureCounts outputs into a table"""
@@ -308,10 +315,10 @@ def assemble_stability(sample_ids: list, stab_dir: Path, ref_anno: Path, bed: Pa
     df = df[df.isnull().mean(axis=1) <= 0.5]
 
     anno = load_tss(ref_anno)
-    anno = anno.rename(columns={'gene_id': 'phenotype_id'})
-    df.index = df.index.rename('phenotype_id')
-    df = anno.merge(df.reset_index(), on='phenotype_id', how='inner')
-    df.to_csv(bed, sep='\t', index=False, float_format='%g')
+    df.index = df.index.rename('gene_id')
+    df = anno.merge(df.reset_index(), on='gene_id', how='inner')
+    df['phenotype_id'] = 'stability~' + df['gene_id']
+    write_bed(df, sample_ids, bed)
 
 def _load_samples(path: Path) -> list[str]:
     return pd.read_csv(path, sep='\t', header=None, dtype=str)[0].tolist()
@@ -322,6 +329,7 @@ def main():
 
     # alt_TSS_polyA
     p_tss = sub.add_parser('alt-tss-polya', help='Assemble txrevise alt TSS or polyA usage')
+    p_tss.add_argument('--modality', choices=['alt_TSS', 'alt_polyA'], required=True)
     p_tss.add_argument('--samples', type=Path, required=True, help='Path to sample IDs file (one sample ID per line)')
     p_tss.add_argument('--group1-dir', type=Path, required=True, help='Group 1 directory (path of grp_1.upstream for TSS, grp_1.downstream for polyA) containing kallisto output directories named by sample')
     p_tss.add_argument('--group2-dir', type=Path, required=True, help='Group 2 directory (path of grp_2.upstream for TSS, grp_2.downstream for polyA) containing kallisto output directories named by sample')
@@ -389,7 +397,7 @@ def main():
         samples = _load_samples(args.samples)
         assemble_alt_TSS_polyA(samples, args.group1_dir, args.group2_dir, 'tpm',
                                args.ref_anno, args.output,
-                               min_frac=args.min_frac, max_frac=args.max_frac)
+                               min_frac=args.min_frac, max_frac=args.max_frac, modality=args.modality)
     elif args.cmd == 'expression':
         samples = _load_samples(args.samples)
         assemble_expression(samples, args.input_dir, args.units,

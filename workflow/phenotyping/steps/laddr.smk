@@ -4,12 +4,23 @@ LADDR_MANIFEST = LADDR_PROJECT_DIR / 'coverage_manifest.tsv'
 LADDR_CONFIG = LADDR_PROJECT_DIR / 'config.yaml'
 LADDR_BW_DIR = LADDR_PROJECT_DIR / 'covg_bigwig' / LADDR_DATASET
 LADDR_BINS_READY = LADDR_PROJECT_DIR / '.bins_ready'
+LADDR_EXPLICIT_BED = LADDR_PROJECT_DIR / 'explicit_phenotypes' / '{name}.bed.gz'
 LADDR_COVERAGE_DONE = LADDR_PROJECT_DIR / 'covg_norm' / LADDR_DATASET / '.coverage_done'
 LADDR_FIT_DONE = LADDR_PROJECT_DIR / 'models' / '.fit_done'
 
 def laddr_pheno_inputs(wildcards):
-    return expand(output_dir / '{name}.bed.gz', dataset=wildcards.dataset,
+    return expand(LADDR_EXPLICIT_BED, dataset=wildcards.dataset,
                   name=laddr_config['regress_modalities'])
+
+rule laddr_explicit_phenotypes:
+    """Give LaDDR gene-first IDs for grouping phenotypes during regression."""
+    input:
+        bed = output_dir / '{name}.bed.gz',
+        parser = pantry_scripts / 'phenotype_ids.awk',
+    output:
+        LADDR_EXPLICIT_BED,
+    shell:
+        'zcat {input.bed:q} | awk -v strip_modality=1 -f {input.parser:q} | bgzip -c > {output:q}'
 
 rule bam_to_bigwig:
     """Convert BAM alignments to base-resolution bigWig coverage."""
@@ -204,6 +215,7 @@ rule laddr_transform:
 rule assemble_latent_bed:
     """Convert latent phenotypes to BED format."""
     input:
+        script = pantry_scripts / 'assemble_bed.py',
         latent = LADDR_PROJECT_DIR / 'phenotypes' / f'latent_phenos.{LADDR_DATASET}.tsv.gz',
         ref_anno = ref_anno,
     output:
@@ -215,7 +227,7 @@ rule assemble_latent_bed:
     shell:
         """
         mkdir -p {params.unnorm_dir}
-        python3 {pantry_scripts:q}/assemble_bed.py latent \
+        python3 {input.script:q} latent \
             --input {input.latent} \
             --ref-anno {input.ref_anno} \
             --output {output.bed}
@@ -239,20 +251,4 @@ rule normalize_latent:
             --samples {input.samples} \
             --output {params.bed}
         bgzip {params.bed}
-        """
-
-rule pheno_groups_latent:
-    """Group latent phenotypes by gene for tensorQTL."""
-    localrule: True
-    input:
-        output_dir / 'latent_residual.bed.gz',
-    output:
-        output_dir / 'latent_residual.phenotype_groups.txt',
-    shell:
-        """
-        zcat < {input} \
-            | tail -n +2 \
-            | cut -f4 \
-            | awk '{{ g=$1; sub(/__.*$/, "", g); print $1 "\t" g }}' \
-            > {output}
         """

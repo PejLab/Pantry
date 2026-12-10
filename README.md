@@ -173,30 +173,34 @@ Pantry writes unnormalized phenotype tables (RNA phenotypes × samples) to `phen
 
 The [BED](https://genome.ucsc.edu/FAQ/FAQformat.html#format1) files include four annotation columns, `chr`, `start`, `end`, and `phenotype_id`, followed by one column per sample containing the phenotype values. There may be one phenotype per gene (e.g. expression) or multiple (e.g. splicing), but in either case the coordinates indicate the transcription start site of the phenotype's gene. This ensures that the same cis-window variants are tested for all phenotypes of the same gene.
 
+Each phenotype ID has the form `modality~gene_id` or `modality~gene_id__feature`. The modality matches the BED filename stem. Feature fields are separated by single underscores. Reference identifiers retain their original spelling, including any version suffixes. Genomic positions in feature IDs use the source method's coordinate convention.
+
+| Modality | Example phenotype ID |
+| --- | --- |
+| Expression | `expression~ENSG00000078369` |
+| Stability | `stability~ENSG00000078369` |
+| Isoform usage | `isoforms~Lrp11__XM_063282919.2` |
+| Alternative TSS | `alt_TSS~ENSG00000243485__grp1_ENST00000473358` |
+| Alternative polyA | `alt_polyA~ENSG00000238009__grp1_ENST00000466430` |
+| Splicing | `splicing~ENSG00000227232__1_17055-17233_minus` |
+| Intron retention | `intron_retention~ENSG00000230021__1_629007-630222_minus_t` |
+| RNA editing site | `RNA_editing~ENSG00000225972__1_629087` |
+| RNA editing cluster | `RNA_editing~ENSG00000225972__cluster_1` |
+| Latent residual | `latent_residual~ENSG00000008128__PC1` |
+
+The alternative-end IDs retain the txrevise quantification group because relative usage is computed separately within each group. Retained-intron IDs include the MAJIQ event type (`s` or `t`) because the same interval can belong to both. For clustered RNA editing, `RNA_editing.site_to_phenotype.tsv` records the sites in each dataset-specific cluster.
+
 ```
 #chr	start	end	phenotype_id	HG00315	HG00106	NA18489
-1	29569	29570	ENSG00000227232__1_17055_17233_clu_1_-	0.671533	0.654321	0.673716
-1	29569	29570	ENSG00000227232__1_17055_17606_clu_1_-	0.0340633	0.037037	0.0241692
-1	29569	29570	ENSG00000227232__1_17368_17606_clu_1_-	0.294404	0.308642	0.302115
-1	778668	778669	ENSG00000228327__1_729804_729898_clu_2_-	0.275362	0.203125	0.247748
-1	778668	778669	ENSG00000228327__1_729804_733307_clu_2_-	0.362319	0.265625	0.166667
-1	778668	778669	ENSG00000228327__1_729804_736713_clu_2_-	0	0.234375	0.0765766
-1	778668	778669	ENSG00000228327__1_733213_733307_clu_2_-	0	0	0.238739
-1	778668	778669	ENSG00000228327__1_736619_736713_clu_2_-	0.224638	0.296875	0.175676
-1	778668	778669	ENSG00000228327__1_736619_740129_clu_2_-	0.137681	0	0.0945946
-...
+1	29569	29570	splicing~ENSG00000227232__1_17055-17233_minus	0.671533	0.654321	0.673716
+1	29569	29570	splicing~ENSG00000227232__1_17055-17606_minus	0.0340633	0.037037	0.0241692
 ```
 
-For modalities in which multiple phenotypes are produced per gene (e.g., splice junctions), a file is produced that specifies which gene each phenotype belongs to. TensorQTL uses this file for grouped testing. Each row pairs a phenotype ID with a gene ID.
+For modalities with multiple phenotypes per gene, the phenotype-group file pairs the full phenotype ID with its reference gene ID for TensorQTL grouped testing.
 
 ```
-ENSG00000227232__1_17055_17233_clu_4_-	ENSG00000227232
-ENSG00000227232__1_17055_17606_clu_4_-	ENSG00000227232
-...
-ENSG00000227232__1_18379_24738_clu_5_-	ENSG00000227232
-ENSG00000279457__1_187577_187755_clu_6_-	ENSG00000279457
-ENSG00000279457__1_187577_188130_clu_6_-	ENSG00000279457
-...
+splicing~ENSG00000227232__1_17055-17233_minus	ENSG00000227232
+splicing~ENSG00000227232__1_17055-17606_minus	ENSG00000227232
 ```
 
 ### Optional LaDDR latent residual phenotypes
@@ -247,7 +251,7 @@ Run this from the analysis directory before launching Pheast. Set `pheast.phenot
 
 #### Combined-modality cis-QTL mapping
 
-To find conditionally independent cis-QTLs per gene across several modalities, combine their BEDs and group assignments. From `phenotyping/<dataset>/`, run `workflow/phenotyping/scripts/combine_modalities.sh` with the modalities you want to combine. For the single-dataset manifest, run the following from the analysis directory after phenotyping.
+To find conditionally independent cis-QTLs per gene across several modalities, combine their BEDs. The combined BED uses the phenotype IDs from the input BEDs and groups them by reference gene. From `phenotyping/<dataset>/`, run `workflow/phenotyping/scripts/combine_modalities.sh` with the modalities you want to combine. For the single-dataset manifest, run the following from the analysis directory after phenotyping.
 
 ```sh
 (cd phenotyping/Liver && bash "$PANTRY/workflow/phenotyping/scripts/combine_modalities.sh" expression splicing)

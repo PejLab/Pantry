@@ -48,7 +48,7 @@ def test_shared_clusters(tmp_path):
         bed = pd.read_csv(tmp_path / 'phenotyping' / tissue / 'output/unnorm/splicing.bed', sep='\t')
         assert list(bed.columns[4:]) == ['same_rat', tissue + '_rat']
         values = bed.set_index('phenotype_id')['same_rat']
-        expected_ids = {f'{gene}__1_100_{end}_clu_1_+': usage
+        expected_ids = {f'splicing~{gene}__1_100-{end}_plus': usage
                         for gene in ['A', 'B'] for end, usage in expected.items()}
         pd.testing.assert_series_equal(values.sort_index(), pd.Series(expected_ids).sort_index(),
                                        check_names=False, atol=1e-6)

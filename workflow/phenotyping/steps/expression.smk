@@ -48,6 +48,7 @@ rule assemble_expression_bed:
     Currently only tpm is used for downstream analysis.
     """
     input:
+        script = pantry_scripts / 'assemble_bed.py',
         kallisto = lambda w: sample_inputs(interm_dir / 'expression' / '{sample_id}' / 'abundance.tsv', w.dataset),
         samples = dataset_samples_file,
         ref_anno = ref_anno,
@@ -62,7 +63,7 @@ rule assemble_expression_bed:
     shell:
         """
         mkdir -p {params.unnorm_dir}
-        python3 {pantry_scripts:q}/assemble_bed.py expression \
+        python3 {input.script:q} expression \
             --input-dir {params.expr_dir} \
             --samples {input.samples} \
             --ref-anno {input.ref_anno} \
@@ -108,20 +109,4 @@ rule normalize_isoforms:
             --samples {input.samples} \
             --output {params.bed}
         bgzip {params.bed}
-        """
-
-rule pheno_groups_isoforms:
-    """Group phenotypes by gene for tensorQTL"""
-    localrule: True
-    input:
-        output_dir / 'isoforms.bed.gz',
-    output:
-        output_dir / 'isoforms.phenotype_groups.txt',
-    shell:
-        """
-        zcat < {input} \
-            | tail -n +2 \
-            | cut -f4 \
-            | awk '{{ g=$1; sub(/__.*$/, "", g); print $1 "\t" g }}' \
-            > {output}
         """

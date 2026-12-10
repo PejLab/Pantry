@@ -1,36 +1,45 @@
-## Concatenate all phenotype tables produced by Pantry into one, along with a
-## groups file that specifies all phenotypes per gene as one group. This allows
-## for special downstream analyses such as QTL mapping that reports
-## conditionally independent QTLs per gene even across modalities.
-##
-## Usage: bash scripts/combine_modalities.sh alt_polyA alt_TSS expression intron_retention isoforms RNA_editing splicing stability
-##
-## Outputs: output/cross_modality.bed.gz, output/cross_modality.bed.gz.tbi, output/cross_modality.phenotype_groups.txt
-##
-## The phenotype names are modified by prepending '{modality}:' so they are
-## unique and so their modalities can be recovered. After running, add 'cross_modality' as
-## a modality in the Pheast config and generate QTLs for it.
+# Combine Pantry BEDs for cross-modality cis-QTL mapping.
+# Run from phenotyping/<dataset>/ with the names of the modalities to combine.
+set -euo pipefail
 
 if [ "$#" -lt 1 ]; then
-    echo "Usage: bash scripts/combine_modalities.sh alt_polyA alt_TSS expression intron_retention isoforms RNA_editing splicing stability"
+    echo "Usage: bash combine_modalities.sh expression splicing [other modalities...]" >&2
     exit 1
 fi
 
-## Combine all bed files:
-# First confirm that all bed files have the same header:
-for modality in "$@"; do
-    diff <(zcat output/$1.bed.gz | head -n 1) <(zcat output/$modality.bed.gz | head -n 1)
-done
-for modality in "$@"; do
-    echo $modality
-    # Prepend modality name to phenotype names:
-    zcat output/$modality.bed.gz | tail -n+2 | awk -v OFS='\t' '{$4 = "'$modality':"$4; print}' >> output/cross_modality_tmp.bed
-done
-zcat output/$1.bed.gz | head -n1 > output/cross_modality.bed
-sort -k1,1 -k2,2n output/cross_modality_tmp.bed >> output/cross_modality.bed
-rm output/cross_modality_tmp.bed
-bgzip output/cross_modality.bed
-tabix -p bed output/cross_modality.bed.gz
+script_dir=$(dirname -- "${BASH_SOURCE[0]}")
+tmp_dir=$(mktemp -d output/.cross_modality.XXXXXXXX)
+trap 'rm -rf -- "$tmp_dir"' EXIT
 
-## Make phenotype_groups file:
-zcat output/cross_modality.bed.gz | tail -n+2 | cut -f4 | awk -F':' '{ g=$2; sub(/__.*$/, "", g); print $0"\t"g }' > output/cross_modality.phenotype_groups.txt
+first=1
+for modality in "$@"; do
+    zcat "output/$modality.bed.gz" | {
+        IFS= read -r header
+        if [ "$first" -eq 1 ]; then
+            printf '%s\n' "$header" > "$tmp_dir/header"
+        elif [ "$header" != "$(cat "$tmp_dir/header")" ]; then
+            echo "BED header for $modality differs from the header for $1" >&2
+            exit 1
+        fi
+        awk -F '\t' -v prefix="$modality~" '
+            index($4, prefix) != 1 {
+                print "Expected " prefix " phenotype ID, found: " $4 > "/dev/stderr"
+                exit 1
+            }
+            { print }
+        '
+    } >> "$tmp_dir/rows.bed"
+    first=0
+done
+
+{
+    cat "$tmp_dir/header"
+    LC_ALL=C sort -T "$tmp_dir" -k1,1 -k2,2n "$tmp_dir/rows.bed"
+} > "$tmp_dir/cross_modality.bed"
+awk -f "$script_dir/phenotype_ids.awk" "$tmp_dir/cross_modality.bed" \
+    > "$tmp_dir/cross_modality.phenotype_groups.txt"
+bgzip "$tmp_dir/cross_modality.bed"
+tabix -p bed "$tmp_dir/cross_modality.bed.gz"
+
+mv -- "$tmp_dir/cross_modality.bed.gz" "$tmp_dir/cross_modality.bed.gz.tbi" \
+    "$tmp_dir/cross_modality.phenotype_groups.txt" output/

@@ -51,6 +51,7 @@ rule cluster_junctions:
 rule assemble_splicing_bed:
     """Convert leafcutter output into splicing BED file"""
     input:
+        script = pantry_scripts / 'assemble_bed.py',
         genes = lambda w: shared_splicing_input(w, 'cluster_genes.tsv'),
         counts = interm_dir / 'splicing' / 'leafcutter_perind_numers.counts.gz',
         ref_anno = ref_anno,
@@ -64,7 +65,7 @@ rule assemble_splicing_bed:
     shell:
         """
         mkdir -p {params.unnorm_dir}
-        python3 {pantry_scripts:q}/assemble_bed.py splicing \
+        python3 {input.script:q} splicing \
             --input {input.counts} {params.genes_arg:q} \
             --ref-anno {input.ref_anno} \
             --output {output.bed}
@@ -88,20 +89,4 @@ rule normalize_splicing:
             --samples {input.samples} \
             --output {params.bed}
         bgzip {params.bed}
-        """
-
-rule pheno_groups_splicing:
-    """Group phenotypes by gene for tensorQTL"""
-    localrule: True
-    input:
-        output_dir / 'splicing.bed.gz',
-    output:
-        output_dir / 'splicing.phenotype_groups.txt',
-    shell:
-        """
-        zcat < {input} \
-            | tail -n +2 \
-            | cut -f4 \
-            | awk '{{ g=$1; sub(/__.*$/, "", g); print $1 "\t" g }}' \
-            > {output}
         """
