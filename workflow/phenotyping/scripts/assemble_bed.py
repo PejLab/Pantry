@@ -2,19 +2,19 @@
 
 import argparse
 from pathlib import Path
+import sys
 from gtfparse import read_gtf
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from common.phenotype_ids import phenotype_groups
+
 def write_bed(df: pd.DataFrame, sample_ids: list, bed: Path):
     ids = df['phenotype_id']
-    payload = ids.str.extract(r'^[^~]+~([^~]+)$', expand=False)
-    genes = payload.str.split('__', n=1).str[0]
-    if genes.isna().any() or not genes.eq(df['gene_id']).all():
+    genes = phenotype_groups(ids, bed)
+    if not ids.map(genes).eq(df['gene_id']).all():
         raise ValueError(f'Invalid phenotype ID or ambiguous gene ID for {bed}')
-    duplicates = ids[ids.duplicated()].unique()
-    if len(duplicates):
-        raise ValueError(f'Duplicate phenotype IDs for {bed}: {duplicates[:5].tolist()}')
     df[['#chr', 'start', 'end', 'phenotype_id'] + sample_ids].to_csv(
         bed, sep='\t', index=False, float_format='%g'
     )

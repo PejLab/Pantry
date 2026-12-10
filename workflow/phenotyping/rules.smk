@@ -72,11 +72,11 @@ rule phenotype_groups:
     localrule: True
     input:
         bed = output_dir / '{pheno}.bed.gz',
-        parser = pantry_scripts / 'phenotype_ids.awk',
+        parser = pantry_scripts.parent.parent / 'common' / 'phenotype_ids.py',
     output:
         output_dir / '{pheno}.phenotype_groups.txt'
     shell:
-        'zcat {input.bed:q} | awk -f {input.parser:q} > {output:q}'
+        'zcat {input.bed:q} | python3 {input.parser:q} groups --modality {wildcards.pheno:q} > {output:q}'
 
 rule index_fasta:
     """Index a FASTA file, e.g. to get chromosome lengths from reference genome."""

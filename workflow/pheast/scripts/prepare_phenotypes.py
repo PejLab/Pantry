@@ -10,18 +10,20 @@ Usage:
     python prepare_phenotypes.py \
         --indir phenotyping/Liver/output/ \
         --outdir input/phenotypes/ \
+        --modalities expression splicing \
         --map input/sample_map.txt \
         --individuals input/individuals.txt
 """
 
 import os
 import argparse
+from pathlib import Path
 import sys
 import pandas as pd
-import shutil
-import glob
 import subprocess
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from common.phenotype_ids import FEATURE_PATTERNS, phenotype_groups
 
 def load_sample_map(map_file):
     """Load sample to individual mapping from file."""
@@ -54,8 +56,9 @@ def subset_bed_samples(df, ids):
 
 
 parser = argparse.ArgumentParser(description='Prepare Pantry phenotypes for Pheast.')
-parser.add_argument('--indir', required=True, help='Directory containing input phenotype BED files. All files matching *.bed.gz will be processed. Any associated *.phenotype_groups.txt files will be copied to the output directory.')
+parser.add_argument('--indir', required=True, help='Directory containing input phenotype BED files.')
 parser.add_argument('--outdir', required=True, help='Directory to save output phenotype BED files. Must not exist.')
+parser.add_argument('--modalities', nargs='+', required=True, help='Modality names to read from the input directory.')
 parser.add_argument('--map', help='Tab-delimited file with no header mapping sample IDs (first column) to individual IDs (second column). Sample IDs not in the mapping will be excluded. Sample IDs not in the phenotype data will be ignored.')
 parser.add_argument('--individuals', help='File with list of individuals to include. If not provided, all individuals will be included. Listed individuals not in the phenotype data will be ignored.')
 args = parser.parse_args()
@@ -65,21 +68,14 @@ os.makedirs(args.outdir, exist_ok=False)
 sample_map = load_sample_map(args.map)
 individuals = load_individuals(args.individuals)
 
-# Find phenotype files in input directory
-bed_files = glob.glob(os.path.join(args.indir, "*.bed.gz"))
-
-if not bed_files:
-    sys.exit(f"Error: No .bed.gz files found in {args.indir}")
-
-print(f"Found {len(bed_files)} phenotype files")
-
-# Process each phenotype file
-for input_file in bed_files:
-    basename = os.path.basename(input_file)
+for modality in args.modalities:
+    basename = f'{modality}.bed.gz'
+    input_file = os.path.join(args.indir, basename)
     output_file = os.path.join(args.outdir, basename)
     
     print(f"Processing {basename}...")
     df = pd.read_csv(input_file, sep='\t', dtype=str)
+    groups = phenotype_groups(df['phenotype_id'], input_file, modality)
 
     if sample_map is not None:
         # Filter to samples present in mapping
@@ -106,17 +102,11 @@ for input_file in bed_files:
     print(f"  Compressing with bgzip")
     subprocess.run(['bgzip', '-f', temp_file], check=True)
     
-    # Check for and copy phenotype groups file if it exists
-    groups_file = input_file.replace('.bed.gz', '.phenotype_groups.txt')
-    if os.path.exists(groups_file):
-        output_groups_file = os.path.join(args.outdir, os.path.basename(groups_file))
-        shutil.copy2(groups_file, output_groups_file)
-        print(f"  Copied phenotype groups file: {output_groups_file}")
-
-    # Create .tbi index file if input had one
-    tbi_file = input_file + '.tbi'
-    if os.path.exists(tbi_file):
-        print(f"  Creating tabix index for {output_file}")
-        os.system(f"tabix -p bed {output_file}")
+    if modality in FEATURE_PATTERNS or modality == 'cross_modality' or any('__' in pid for pid in groups):
+        groups_file = Path(args.outdir) / f'{modality}.phenotype_groups.txt'
+        with groups_file.open('w') as handle:
+            for phenotype_id, gene in groups.items():
+                handle.write(f'{phenotype_id}\t{gene}\n')
+    subprocess.run(['tabix', '-p', 'bed', output_file], check=True)
 
 print("Sample-to-individual mapping complete")

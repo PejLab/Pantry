@@ -34,6 +34,7 @@ rule twas_compute_weights_batch:
         samples = cohort_file,
         script = pantry_scripts / 'fit_twas_weights.py',
         matching = pantry_scripts / 'input_matching.py',
+        phenotype_ids = phenotype_id_script,
     output:
         interm_dir / 'twas' / 'status_{modality}' / '{batch_start}_{batch_end}.tsv',
     params:
@@ -73,6 +74,8 @@ rule twas_assemble_summary:
     """
     input:
         status = twas_batch_status_input,
+        script = pantry_scripts / 'assemble_twas_weight_list.py',
+        phenotype_ids = phenotype_id_script,
     output:
         file_list = interm_dir / 'twas' / '{modality}.list',
         profile = interm_dir / 'twas' / '{modality}.profile',
@@ -83,7 +86,7 @@ rule twas_assemble_summary:
         """
         # Avoid using relative path in case intermediate dir is a symlink:
         scripts_dir={pantry_scripts:q}
-        python {pantry_scripts:q}/assemble_twas_weight_list.py \
+        python {input.script:q} \
             --status {input.status} \
             --weights-dir {params.twas_interm_dir} \
             --output {output.file_list}

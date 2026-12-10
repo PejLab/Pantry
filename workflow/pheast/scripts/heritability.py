@@ -4,8 +4,12 @@ import argparse
 import gzip
 from pathlib import Path
 import subprocess
+import sys
 import pandas as pd
 from input_matching import read_families, read_sample_list, require_same_samples, resolve_sample_ids, validate_plink_covariates
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from common.phenotype_ids import phenotype_groups
 
 def read_hsq_stats(hsq_file):
     """Read the heritability statistics from the output file of gcta."""
@@ -44,6 +48,7 @@ sample_ids = resolve_sample_ids(read_families(f'{args.geno}.fam'), samples, args
 validate_plink_covariates(args.covar, sample_ids)
 
 df = pd.read_csv(args.bed, sep='\t', index_col='phenotype_id', dtype={'#chr': str, 'start': int, 'end': int})
+phenotype_groups(df.index, args.bed)
 if args.chrom is not None:
     df = df[df['#chr'] == args.chrom]
 if args.batch is not None:

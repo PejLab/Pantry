@@ -56,7 +56,7 @@ class TestTwasWeightWorker(unittest.TestCase):
                                    geno=root / "geno", modality="expression",
                                    samples=None, covar=root / "covar.tsv")
             args.covar.write_text("S1\tS1\t0\n")
-            model = fit.Model(1, "1", 10, "gene1", ("2.5",))
+            model = fit.Model(1, "1", 10, "expression~gene1", ("2.5",))
             row = fit.result_row(model, "failed", diagnostic="test failure")
             row["elapsed_seconds"] = 5.0
             with patch.object(fit, "parse_args", return_value=args), patch.object(
@@ -100,7 +100,7 @@ class TestTwasWeightWorker(unittest.TestCase):
             fusion_script=root / "FUSION.compute_weights.R",
             gcta=root / "gcta",
         )
-        model = fit.Model(1, "1", 1_000_000, "gene1", ("2.5",))
+        model = fit.Model(1, "1", 1_000_000, "expression~gene1", ("2.5",))
         return args, model, root / "tmp", root / "weights"
 
     def test_missing_weight_classification(self):
@@ -129,17 +129,17 @@ class TestTwasWeightWorker(unittest.TestCase):
             with gzip.open(bed, "wt") as handle:
                 handle.write("#chr\tstart\tend\tphenotype_id\tS1\n")
                 for index in range(1, 6):
-                    handle.write(f"1\t{index}\t{index}\tgene{index}\t{index}.0\n")
+                    handle.write(f"1\t{index}\t{index}\texpression~gene{index}\t{index}.0\n")
             samples, models = fit.read_batch(bed, 2, 4)
             self.assertEqual(samples, ["S1"])
             self.assertEqual([model.bed_index for model in models], [2, 3, 4])
-            self.assertEqual([model.phenotype_id for model in models], ["gene2", "gene3", "gene4"])
+            self.assertEqual([model.phenotype_id for model in models], ["expression~gene2", "expression~gene3", "expression~gene4"])
 
     def test_status_is_atomic(self):
         with tempfile.TemporaryDirectory() as directory:
             status = Path(directory) / "status.tsv"
             row = {field: "" for field in fit.STATUS_FIELDS}
-            row.update(bed_index=1, phenotype_id="gene1", outcome="skipped")
+            row.update(bed_index=1, phenotype_id="expression~gene1", outcome="skipped")
             fit.write_status(status, [row])
             self.assertTrue(status.exists())
             self.assertFalse(Path(f"{status}.tmp").exists())
@@ -149,7 +149,7 @@ class TestTwasWeightWorker(unittest.TestCase):
             root = Path(directory)
             status = root / "status.tsv"
             rows = []
-            for index, outcome, gene in [(3, "success", "g3"), (1, "success", "g1"), (2, "skipped", "g2")]:
+            for index, outcome, gene in [(3, "success", "expression~g3"), (1, "success", "expression~g1"), (2, "skipped", "expression~g2")]:
                 row = {field: "" for field in fit.STATUS_FIELDS}
                 row.update(
                     bed_index=index,
@@ -161,7 +161,7 @@ class TestTwasWeightWorker(unittest.TestCase):
             fit.write_status(status, rows)
             self.assertEqual(
                 assemble.successful_weights([status]),
-                [root / "expression" / "g1.wgt.RDat", root / "expression" / "g3.wgt.RDat"],
+                [root / "expression" / "expression~g1.wgt.RDat", root / "expression" / "expression~g3.wgt.RDat"],
             )
 
     def test_success_publishes_weight_and_cleans_temp(self):
@@ -178,8 +178,8 @@ class TestTwasWeightWorker(unittest.TestCase):
             with patch.object(fit, "run_logged", side_effect=fake_run):
                 row = fit.fit_model(model, [("F1", "S1")], args, batch_temp, weights_dir)
             self.assertEqual(row["outcome"], "success")
-            self.assertTrue((weights_dir / "gene1.wgt.RDat").exists())
-            self.assertFalse(batch_temp.joinpath("000000001_gene1").exists())
+            self.assertTrue((weights_dir / "expression~gene1.wgt.RDat").exists())
+            self.assertFalse(batch_temp.joinpath("000000001_expression_gene1").exists())
 
     def test_skip_cleans_temp(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -194,7 +194,7 @@ class TestTwasWeightWorker(unittest.TestCase):
             with patch.object(fit, "run_logged", side_effect=fake_run):
                 row = fit.fit_model(model, [("F1", "S1")], args, batch_temp, weights_dir)
             self.assertEqual(row["outcome"], "skipped")
-            self.assertFalse(batch_temp.joinpath("000000001_gene1").exists())
+            self.assertFalse(batch_temp.joinpath("000000001_expression_gene1").exists())
 
     def test_empty_cis_window_skips_and_cleans_temp(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -210,7 +210,7 @@ class TestTwasWeightWorker(unittest.TestCase):
                 row = fit.fit_model(model, [("F1", "S1")], args, batch_temp, weights_dir)
             self.assertEqual(row["outcome"], "skipped")
             self.assertEqual(row["diagnostic"], "no variants in cis-window")
-            self.assertFalse(batch_temp.joinpath("000000001_gene1").exists())
+            self.assertFalse(batch_temp.joinpath("000000001_expression_gene1").exists())
 
     def test_other_plink_exit_12_remains_fatal(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -225,7 +225,7 @@ class TestTwasWeightWorker(unittest.TestCase):
             with patch.object(fit, "run_logged", side_effect=fake_run):
                 row = fit.fit_model(model, [("F1", "S1")], args, batch_temp, weights_dir)
             self.assertEqual(row["outcome"], "failed")
-            self.assertTrue(batch_temp.joinpath("000000001_gene1", "model.log").exists())
+            self.assertTrue(batch_temp.joinpath("000000001_expression_gene1", "model.log").exists())
 
     def test_unexpected_missing_weight_retains_temp(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -240,7 +240,7 @@ class TestTwasWeightWorker(unittest.TestCase):
             with patch.object(fit, "run_logged", side_effect=fake_run):
                 row = fit.fit_model(model, [("F1", "S1")], args, batch_temp, weights_dir)
             self.assertEqual(row["outcome"], "failed")
-            self.assertTrue(batch_temp.joinpath("000000001_gene1", "model.log").exists())
+            self.assertTrue(batch_temp.joinpath("000000001_expression_gene1", "model.log").exists())
 
 
 if __name__ == "__main__":

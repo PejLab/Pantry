@@ -16,11 +16,11 @@ rule laddr_explicit_phenotypes:
     """Give LaDDR gene-first IDs for grouping phenotypes during regression."""
     input:
         bed = output_dir / '{name}.bed.gz',
-        parser = pantry_scripts / 'phenotype_ids.awk',
+        parser = pantry_scripts.parent.parent / 'common' / 'phenotype_ids.py',
     output:
         LADDR_EXPLICIT_BED,
     shell:
-        'zcat {input.bed:q} | awk -v strip_modality=1 -f {input.parser:q} | bgzip -c > {output:q}'
+        'zcat {input.bed:q} | python3 {input.parser:q} laddr --modality {wildcards.name:q} | bgzip -c > {output:q}'
 
 rule bam_to_bigwig:
     """Convert BAM alignments to base-resolution bigWig coverage."""

@@ -32,7 +32,7 @@ def test_genotype_qc_uses_each_dataset_cohort(tmp_path):
         phenotypes.mkdir()
         with gzip.open(phenotypes / "expression.bed.gz", "wt") as handle:
             handle.write("#chr\tstart\tend\tphenotype_id\t" + "\t".join(samples) + "\n")
-            handle.write("1\t0\t1\tgene\t" + "\t".join(["1"] * len(samples)) + "\n")
+            handle.write("1\t0\t1\texpression~gene\t" + "\t".join(["1"] * len(samples)) + "\n")
     (tmp_path / "project.yml").write_text("""\
 datasets:
   A:

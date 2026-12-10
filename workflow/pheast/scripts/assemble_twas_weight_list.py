@@ -4,6 +4,10 @@
 import argparse
 import csv
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from common.phenotype_ids import phenotype_gene
 
 
 def parse_args():
@@ -19,8 +23,13 @@ def successful_weights(status_paths):
     for status_path in status_paths:
         with status_path.open(newline="") as handle:
             for row in csv.DictReader(handle, delimiter="\t"):
+                phenotype_id = row["phenotype_id"]
+                phenotype_gene(phenotype_id, status_path)
                 if row["outcome"] == "success":
-                    rows.append((int(row["bed_index"]), Path(row["weight_path"])))
+                    path = Path(row["weight_path"])
+                    if path.name != f"{phenotype_id}.wgt.RDat":
+                        raise ValueError(f"Weight filename for {phenotype_id!r} in {status_path} is {path.name!r}")
+                    rows.append((int(row["bed_index"]), path))
                 elif row["outcome"] != "skipped":
                     raise ValueError(f"Unexpected outcome in {status_path}: {row['outcome']}")
     rows.sort(key=lambda item: item[0])

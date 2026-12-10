@@ -12,6 +12,7 @@ rule calculate_heritability_chr_batch:
         samples = cohort_file,
         script = pantry_scripts / 'heritability.py',
         matching = pantry_scripts / 'input_matching.py',
+        phenotype_ids = phenotype_id_script,
     output:
         hsq = interm_dir / 'heritability' / '{modality}.hsq.{chrom}.batch{batch}.tsv',
     params:

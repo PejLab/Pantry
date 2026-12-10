@@ -70,7 +70,7 @@ snakemake -s "$PANTRY/workflow/phenotyping.smk" --configfile project.yml --cores
 
 ### Pheast
 
-The Pheast example contains prepared phenotypes and `chr1` genotypes for 445 samples, which supports LD pruning and gives enough power to detect some cis-QTLs. Save the downloaded archive as `example_input_pheast.tar.gz` in a second empty analysis directory. [Download Pheast example data](https://www.dropbox.com/scl/fi/apex7knpxiyp1x7fy2g2q/example_input_pheast.tar.gz?rlkey=wc2iaslac1avlnyq6p44f38dh&st=rjt3vqir&dl=0)
+The Pheast example contains prepared phenotypes and `chr1` genotypes for 445 samples, which supports LD pruning and gives enough power to detect some cis-QTLs. Save the v2.0.0 release asset as `example_input_pheast.tar.gz` in a second empty analysis directory. [Download Pheast example data](https://github.com/PejLab/Pantry/releases/download/v2.0.0/example_input_pheast.tar.gz)
 
 ```sh
 tar -xzf example_input_pheast.tar.gz
@@ -196,7 +196,7 @@ The alternative-end IDs retain the txrevise quantification group because relativ
 1	29569	29570	splicing~ENSG00000227232__1_17055-17606_minus	0.0340633	0.037037	0.0241692
 ```
 
-For modalities with multiple phenotypes per gene, the phenotype-group file pairs the full phenotype ID with its reference gene ID for TensorQTL grouped testing.
+For modalities with multiple phenotypes per gene, the headerless phenotype-group file pairs the full phenotype ID with its reference gene ID for TensorQTL grouped testing.
 
 ```
 splicing~ENSG00000227232__1_17055-17233_minus	ENSG00000227232
@@ -237,14 +237,17 @@ By default, every phenotype chromosome must appear in the genotype `.bim` with t
 
 List the phenotype modalities under `pheast.modalities` and set `grouped: true` for those with a corresponding `<modality>.phenotype_groups.txt` file. Under `pheast.analyses`, list the analyses and expected output filenames. The [Geuvadis Pheast manifest](examples/example_input_pheast.yml) shows the options for QTL mapping, heritability estimation, and TWAS weight training.
 
+Prepared BEDs must use Pantry v2 phenotype IDs in the `modality~gene_id[__feature]` format, with a prefix matching the modality name. Combined-modality BEDs retain each phenotype's source modality prefix.
+
 #### Match phenotype and genotype IDs
 
-If RNA-seq sample IDs differ from genotype IDs, use `prepare_phenotypes.py` to align the BED headers. With `--map`, the script keeps samples in the tab-delimited, headerless sample-to-individual map, replaces their IDs, and raises an error if multiple samples map to the same individual. With `--individuals`, it keeps only the listed individuals. Both options are optional.
+If RNA-seq sample IDs differ from genotype IDs, use `prepare_phenotypes.py` to align the BED headers. List the inputs with `--modalities`. With `--map`, the script keeps samples in the tab-delimited, headerless sample-to-individual map, replaces their IDs, and raises an error if multiple samples map to the same individual. With `--individuals`, it keeps only the listed individuals. Both sample filters are optional.
 
 ```sh
 python "$PANTRY/workflow/pheast/scripts/prepare_phenotypes.py" \
     --indir phenotyping/Liver/output/ \
     --outdir input/phenotypes/ \
+    --modalities expression splicing \
     --map input/sample_map.txt \
     --individuals input/individuals.txt
 ```

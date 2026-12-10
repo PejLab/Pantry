@@ -50,6 +50,7 @@ rule tensorqtl_cis:
         bedi = lambda w: str(phenotype_bed(w)) + '.tbi',
         samples = cohort_file,
         script = pantry_scripts / 'run_tensorqtl.py',
+        phenotype_ids = phenotype_id_script,
         matching = pantry_scripts / 'input_matching.py',
         covar = interm_dir / 'covar' / '{modality}.covar.tsv',
         groups = groups_input,
@@ -87,6 +88,7 @@ rule tensorqtl_cis_independent:
         bedi = lambda w: str(phenotype_bed(w)) + '.tbi',
         samples = cohort_file,
         script = pantry_scripts / 'run_tensorqtl.py',
+        phenotype_ids = phenotype_id_script,
         matching = pantry_scripts / 'input_matching.py',
         covar = interm_dir / 'covar' / '{modality}.covar.tsv',
         groups = groups_input,
@@ -126,6 +128,7 @@ rule tensorqtl_trans:
         bedi = lambda w: str(phenotype_bed(w)) + '.tbi',
         samples = cohort_file,
         script = pantry_scripts / 'run_tensorqtl.py',
+        phenotype_ids = phenotype_id_script,
         matching = pantry_scripts / 'input_matching.py',
         covar = interm_dir / 'covar' / '{modality}.covar.tsv',
     output:

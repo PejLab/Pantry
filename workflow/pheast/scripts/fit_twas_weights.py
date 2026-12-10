@@ -16,6 +16,9 @@ from pathlib import Path
 
 from input_matching import read_families, read_sample_list, require_same_samples, resolve_sample_ids, validate_plink_covariates
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from common.phenotype_ids import phenotype_groups
+
 STATUS_FIELDS = [
     "bed_index",
     "phenotype_id",
@@ -337,6 +340,7 @@ def main():
     args.output_dir = args.output_dir.resolve()
     args.status = args.status.resolve()
     samples, models = read_batch(args.bed, args.batch_start, args.batch_end)
+    phenotype_groups((model.phenotype_id for model in models), args.bed, args.modality)
     if args.samples is not None:
         require_same_samples(read_sample_list(args.samples), samples, args.bed)
     sample_ids = read_sample_ids(Path(f"{args.geno}.fam"), samples)

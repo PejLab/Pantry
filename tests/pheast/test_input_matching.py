@@ -19,8 +19,8 @@ def test_pheast_chromosome_selection_and_duplicate_iids(tmp_path):
     (tmp_path / "panel.bed").touch()
     with gzip.open(tmp_path / "expression.bed.gz", "wt") as handle:
         handle.write("#chr\tstart\tend\tphenotype_id\t001\t002\n"
-                     "chr1\t9\t10\tgene1\t1\t2\n"
-                     "chr2\t19\t20\tgene2\t2\t1\n")
+                     "chr1\t9\t10\texpression~gene1\t1\t2\n"
+                     "chr2\t19\t20\texpression~gene2\t2\t1\n")
     config_path = tmp_path / "project.yml"
     config = """\
 datasets:
@@ -58,7 +58,7 @@ def test_heritability_uses_fam_ids_and_rejects_wrong_covariate_ids(tmp_path, mon
     geno = tmp_path / "panel"
     geno.with_suffix(".fam").write_text("fam02 002 0 0 0 -9\nfam01 001 0 0 0 -9\n")
     bed = tmp_path / "phenotypes.bed"
-    bed.write_text("#chr\tstart\tend\tphenotype_id\t001\t002\nchr1\t99\t100\tgene\t0.1\t0.2\n")
+    bed.write_text("#chr\tstart\tend\tphenotype_id\t001\t002\nchr1\t99\t100\texpression~gene\t0.1\t0.2\n")
     samples = tmp_path / "samples"
     samples.write_text("002\n001\n")
     covar = tmp_path / "covar"
@@ -87,3 +87,25 @@ def test_heritability_uses_fam_ids_and_rejects_wrong_covariate_ids(tmp_path, mon
     with pytest.raises(ValueError, match="differ from the cohort"):
         runpy.run_path(str(script))
     assert calls == ["plink2", "gcta64"]
+
+
+def test_phenotype_ids_and_groups_require_the_v2_format(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SNAKEFILE.parent))
+    from common.phenotype_ids import phenotype_groups, read_phenotype_groups
+
+    junction = "splicing~GENE.2__NC_000001.11_20-30_minus"
+    assert phenotype_groups([junction], "BED", "splicing") == {junction: "GENE.2"}
+    assert phenotype_groups([junction, "expression~GENE.2"], "BED", "cross_modality") == {
+        junction: "GENE.2", "expression~GENE.2": "GENE.2",
+    }
+    for invalid in ("GENE.2__chr1_20_30_clu_1_-", "splicing~GENE.2__chr1_20_30_clu_1_-", "expression~GENE.2"):
+        with pytest.raises(ValueError, match="Invalid Pantry phenotype ID"):
+            phenotype_groups([invalid], "BED", "splicing")
+    with pytest.raises(ValueError, match="Duplicate Pantry phenotype ID"):
+        phenotype_groups([junction, junction], "BED", "splicing")
+    groups = tmp_path / "groups.tsv"
+    groups.write_text(f"{junction}\tGENE.2\n")
+    assert read_phenotype_groups(groups, "splicing") == {junction: "GENE.2"}
+    groups.write_text("phenotype_id\tgene_id\n" + groups.read_text())
+    with pytest.raises(ValueError, match="Invalid Pantry phenotype ID"):
+        read_phenotype_groups(groups, "splicing")

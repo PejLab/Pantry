@@ -101,7 +101,9 @@ for dataset, settings in datasets.items():
         with gzip.open(bed, 'rt') as handle:
             bed_samples = handle.readline().rstrip('\r\n').split('\t')[4:]
         require_same_samples(samples, bed_samples, f'{bed} for dataset {dataset}')
-        chroms = pd.read_csv(bed, sep='\t', usecols=[0], dtype=str, keep_default_na=False).iloc[:, 0]
+        features = pd.read_csv(bed, sep='\t', usecols=[0, 3], dtype=str, keep_default_na=False)
+        phenotype_groups(features.iloc[:, 1], bed, modality)
+        chroms = features.iloc[:, 0]
         if selection is not None:
             chroms = chroms[chroms.isin(selection)]
         if chroms.empty:

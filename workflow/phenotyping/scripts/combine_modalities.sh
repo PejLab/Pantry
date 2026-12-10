@@ -8,6 +8,7 @@ if [ "$#" -lt 1 ]; then
 fi
 
 script_dir=$(dirname -- "${BASH_SOURCE[0]}")
+phenotype_ids="$script_dir/../../common/phenotype_ids.py"
 tmp_dir=$(mktemp -d output/.cross_modality.XXXXXXXX)
 trap 'rm -rf -- "$tmp_dir"' EXIT
 
@@ -21,14 +22,10 @@ for modality in "$@"; do
             echo "BED header for $modality differs from the header for $1" >&2
             exit 1
         fi
-        awk -F '\t' -v prefix="$modality~" '
-            index($4, prefix) != 1 {
-                print "Expected " prefix " phenotype ID, found: " $4 > "/dev/stderr"
-                exit 1
-            }
-            { print }
-        '
-    } >> "$tmp_dir/rows.bed"
+        printf '%s\n' "$header"
+        cat
+    } | python3 "$phenotype_ids" validate --modality "$modality" |
+        sed '1d' >> "$tmp_dir/rows.bed"
     first=0
 done
 
@@ -36,7 +33,7 @@ done
     cat "$tmp_dir/header"
     LC_ALL=C sort -T "$tmp_dir" -k1,1 -k2,2n "$tmp_dir/rows.bed"
 } > "$tmp_dir/cross_modality.bed"
-awk -f "$script_dir/phenotype_ids.awk" "$tmp_dir/cross_modality.bed" \
+python3 "$phenotype_ids" groups --modality cross_modality < "$tmp_dir/cross_modality.bed" \
     > "$tmp_dir/cross_modality.phenotype_groups.txt"
 bgzip "$tmp_dir/cross_modality.bed"
 tabix -p bed "$tmp_dir/cross_modality.bed.gz"

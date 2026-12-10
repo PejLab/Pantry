@@ -3,12 +3,17 @@
 
 import argparse
 import gzip
+from pathlib import Path
+import sys
 import pandas as pd
 from rpy2.robjects.packages import importr
 import tensorqtl
 from tensorqtl import genotypeio, cis, trans
 import torch
 from input_matching import read_sample_list, require_chromosomes, require_same_samples, require_unique
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from common.phenotype_ids import phenotype_groups, read_phenotype_groups
 
 parser = argparse.ArgumentParser(description="Run tensorQTL from command line but with extra options")
 parser.add_argument("geno_prefix")
@@ -48,6 +53,7 @@ if args.output_dir is not None:
     assert args.mode == 'cis_nominal'
 
 pheno, pheno_pos = tensorqtl.read_phenotype_bed(args.expression)
+phenotype_groups(pheno.index, args.expression)
 bed_samples = pheno.columns.tolist()
 if args.expression.endswith(('.bed', '.bed.gz')):
     open_bed = gzip.open if args.expression.endswith('.gz') else open
@@ -80,7 +86,7 @@ if covar is not None:
 maf_threshold = effective_maf_threshold(genotype_df.shape[1], args.min_allele_count, args.maf_threshold)
 print(f'  * using MAF threshold {maf_threshold:.6g} ({genotype_df.shape[1]} samples)')
 if args.groups is not None:
-    groups = pd.read_csv(args.groups, sep="\t", index_col=0, header=None).squeeze('columns').loc[pheno.index]
+    groups = pd.Series(read_phenotype_groups(args.groups), dtype=str).loc[pheno.index]
 else:
     groups = None
 

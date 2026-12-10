@@ -1,10 +1,15 @@
 """Normalize phenotypes in a BED file for direct use in QTL mapping"""
 
 import argparse
+from pathlib import Path
+import sys
 import numpy as np
 import pandas as pd
 import scipy.stats as stats
 from sklearn.impute import KNNImputer
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from common.phenotype_ids import phenotype_groups
 
 
 def impute_knn(X):
@@ -79,6 +84,7 @@ parser.add_argument("-o", "--output", help="Output BED file", required=True)
 args = parser.parse_args()
 
 df = pd.read_csv(args.input, sep="\t", dtype={"#chr": str, "start": int, "end": int, "phenotype_id": str})
+phenotype_groups(df['phenotype_id'], args.input)
 
 # Stop if the raw table is empty:
 assert not df.empty, f"{args.input} is empty"
