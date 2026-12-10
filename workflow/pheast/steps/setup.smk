@@ -63,34 +63,84 @@ output_dir = Path('pheast/{dataset}/output')
 geno_prefix = pheast_config['geno_prefix']
 modalities = pheast_config['modalities']
 analyses = pheast_config['analyses']
-geno_samples = set(pd.read_csv(geno_prefix + '.fam', sep=r'\s+', header=None, dtype=str)[1])
+geno_families = read_families(geno_prefix + '.fam')
+geno_chroms = set(pd.read_csv(
+    geno_prefix + '.bim', sep=r'\s+', header=None, usecols=[0], dtype=str, keep_default_na=False
+)[0])
 pheast_samples = {}
+sample_paths = {}
 phenotype_dirs = {}
 phenotype_chroms = {}
+phenotype_counts = {}
+selected_chroms = {}
 for dataset, settings in datasets.items():
     overrides = settings.get('pheast', {})
-    unsupported = overrides.keys() - {'samples_file', 'phenotype_dir'}
+    unsupported = overrides.keys() - {'samples_file', 'phenotype_dir', 'chromosomes'}
     if unsupported:
         raise ValueError(f'Unsupported Pheast overrides for {dataset}: {sorted(unsupported)}')
-    samples_path = overrides.get('samples_file', settings.get('samples_file', pheast_config.get('samples_file')))
-    samples = pd.read_csv(Path(samples_path).expanduser(), sep='\t', header=None, dtype=str)[0].tolist()
-    missing = set(samples) - geno_samples
-    if missing:
-        raise ValueError(f'Samples missing from genotypes for {dataset}: {sorted(missing)}')
+    samples_path = Path(overrides.get(
+        'samples_file', settings.get('samples_file', pheast_config.get('samples_file'))
+    )).expanduser()
+    samples = read_sample_list(samples_path)
+    resolve_sample_ids(geno_families, samples, f'dataset {dataset} ({samples_path})')
+    sample_paths[dataset] = samples_path
     pheast_samples[dataset] = samples
+    selection = overrides.get('chromosomes', pheast_config.get('chromosomes'))
+    if selection is not None:
+        if not isinstance(selection, list) or not selection or any(
+            not isinstance(chrom, str) or not chrom or any(char.isspace() for char in chrom) or ',' in chrom
+            for chrom in selection
+        ) or len(set(selection)) != len(selection):
+            raise ValueError(f'Pheast chromosomes for {dataset} must be a nonempty list of unique strings')
+        require_chromosomes(selection, geno_chroms, f'chromosome selection for {dataset}')
+        selected_chroms[dataset] = selection
     default_dir = pheast_config.get('phenotype_dir', f'phenotyping/{dataset}/output')
     phenotype_dirs[dataset] = Path(overrides.get('phenotype_dir', default_dir)).expanduser()
     for modality in modalities:
         bed = phenotype_dirs[dataset] / f'{modality}.bed.gz'
         with gzip.open(bed, 'rt') as handle:
             bed_samples = handle.readline().rstrip('\r\n').split('\t')[4:]
-        if sorted(bed_samples) != sorted(samples) or len(set(samples)) != len(samples):
-            raise ValueError(f'Sample columns in {bed} must match the unique sample IDs for {dataset}')
-        chroms = pd.read_csv(bed, sep='\t', usecols=[0], dtype=str)
-        phenotype_chroms[dataset, modality] = chroms.iloc[:, 0].unique().tolist()
+        require_same_samples(samples, bed_samples, f'{bed} for dataset {dataset}')
+        chroms = pd.read_csv(bed, sep='\t', usecols=[0], dtype=str, keep_default_na=False).iloc[:, 0]
+        if selection is not None:
+            chroms = chroms[chroms.isin(selection)]
+        if chroms.empty:
+            raise ValueError(f'No phenotypes on chromosomes to analyze in {bed} for dataset {dataset}')
+        require_chromosomes(chroms, geno_chroms, f'{bed} for dataset {dataset}')
+        phenotype_chroms[dataset, modality] = chroms.unique().tolist()
+        phenotype_counts[dataset, modality] = len(chroms)
+
+def source_phenotype_bed(wildcards):
+    return phenotype_dirs[wildcards.dataset] / f'{wildcards.modality}.bed.gz'
+
+selected_bed = interm_dir / 'selected_phenotypes' / '{modality}.bed.gz'
 
 def phenotype_bed(wildcards):
-    return phenotype_dirs[wildcards.dataset] / f'{wildcards.modality}.bed.gz'
+    if wildcards.dataset in selected_chroms:
+        return Path(str(selected_bed).format(dataset=wildcards.dataset, modality=wildcards.modality))
+    return source_phenotype_bed(wildcards)
+
+def cohort_file(wildcards):
+    return sample_paths[wildcards.dataset]
+
+if selected_chroms:
+    rule select_phenotype_chromosomes:
+        input:
+            bed = source_phenotype_bed,
+        output:
+            bed = selected_bed,
+            index = str(selected_bed) + '.tbi',
+        params:
+            chroms = lambda w: ','.join(selected_chroms[w.dataset]),
+        shell:
+            """
+            zcat {input.bed:q} |
+                awk -F '\t' -v chromosomes={params.chroms:q} '
+                    BEGIN {{ split(chromosomes, list, ","); for (i in list) keep[list[i]] = 1 }}
+                    NR == 1 || ($1 in keep)
+                ' | bgzip -c > {output.bed:q}
+            tabix -p bed {output.bed:q}
+            """
 
 outputs = []
 for analysis, params in analyses.items():

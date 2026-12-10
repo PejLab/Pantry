@@ -231,7 +231,9 @@ LaDDR adds these files under `phenotyping/<dataset>/`.
 
 ### Configure Pheast inputs and analyses
 
-Pheast reads normalized BEDs from `phenotyping/<dataset>/output/` by default. To use prepared BEDs, set `pheast.phenotype_dir` to the directory containing them. Each BED must have exactly the sample IDs in the Pheast sample list. Set `pheast.geno_prefix` to the shared PLINK 1 genotype prefix for the `.bed`, `.bim`, and `.fam` files. The genotype panel must contain every listed sample.
+Pheast reads normalized BEDs from `phenotyping/<dataset>/output/` by default. To use prepared BEDs, set `pheast.phenotype_dir` to the directory containing them. Each BED and its covariates must contain exactly the samples in the Pheast sample list. Set `pheast.geno_prefix` to the shared PLINK 1 genotype prefix for the `.bed`, `.bim`, and `.fam` files. List PLINK individual IDs (IIDs) in the sample file and BED columns. The panel can contain additional individuals, and every IID in the panel must be unique. Pheast looks up the corresponding family IDs (FIDs) in the `.fam`.
+
+By default, every phenotype chromosome must appear in the genotype `.bim` with the same label, including any `chr` prefix. To analyze only phenotypes on selected chromosomes, set `pheast.chromosomes` to a list of quoted labels, for example `["chr1", "chr2"]`. Each selected label must exist in the genotype panel, and each modality must retain at least one phenotype. The selection applies to the phenotype rows used by QTL mapping, heritability, TWAS training, and phenotype covariate calculation. Trans-QTL mapping still tests variants across the genotype panel.
 
 List the phenotype modalities under `pheast.modalities` and set `grouped: true` for those with a corresponding `<modality>.phenotype_groups.txt` file. Under `pheast.analyses`, list the analyses and expected output filenames. The [Geuvadis Pheast manifest](examples/example_input_pheast.yml) shows the options for QTL mapping, heritability estimation, and TWAS weight training.
 
@@ -278,7 +280,7 @@ TWAS batch workers limit OpenBLAS, OpenMP, MKL, BLIS, and Accelerate to one thre
 
 ## Run multiple datasets
 
-See the [multi-dataset manifest](examples/multi_dataset.yml) for an example with two tissues. List each dataset under `datasets` with its `samples_file`. Sample IDs must be unique within each dataset and may repeat across datasets. Configure modalities and analyses once in the top-level stage sections. Under `datasets.<dataset>.phenotyping`, you can override `samples_file`, `fastq_map`, `fastq_dir`, `read_length`, or `paired_end`. Under `datasets.<dataset>.pheast`, you can override `samples_file` or `phenotype_dir`.
+See the [multi-dataset manifest](examples/multi_dataset.yml) for an example with two tissues. List each dataset under `datasets` with its `samples_file`. Sample IDs must be unique within each dataset and may repeat across datasets. Configure modalities and analyses once in the top-level stage sections. Under `datasets.<dataset>.phenotyping`, you can override `samples_file`, `fastq_map`, `fastq_dir`, `read_length`, or `paired_end`. Under `datasets.<dataset>.pheast`, you can override `samples_file`, `phenotype_dir`, or `chromosomes`.
 
 Phenotyping datasets in a project share a genome FASTA and GTF. Generated reference files go in `phenotyping/reference/` unless you set `intermediate_ref_dir`. Each distinct read length uses a separate STAR index.
 

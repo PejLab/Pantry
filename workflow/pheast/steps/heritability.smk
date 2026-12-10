@@ -9,28 +9,30 @@ rule calculate_heritability_chr_batch:
         bed = phenotype_bed,
         geno = multiext(geno_prefix, '.bed', '.bim', '.fam'),
         covar = interm_dir / 'covar' / '{modality}.covar.plink.tsv',
+        samples = cohort_file,
+        script = pantry_scripts / 'heritability.py',
+        matching = pantry_scripts / 'input_matching.py',
     output:
         hsq = interm_dir / 'heritability' / '{modality}.hsq.{chrom}.batch{batch}.tsv',
     params:
         geno_prefix = geno_prefix,
-        grm_dir = str(interm_dir / 'heritability' / 'grm_{modality}_{chrom}'),
-        tmp_dir = str(interm_dir / 'heritability' / 'tmp_{modality}_{chrom}'),
     resources:
         mem_mb = 8000,
         runtime = '24h',
     shell:
         """
-        mkdir -p {params.grm_dir}
-        mkdir -p {params.tmp_dir}
-        python3 {pantry_scripts:q}/heritability.py \
-            --bed {input.bed} \
-            --geno {params.geno_prefix} \
-            --covar {input.covar} \
-            --chrom {wildcards.chrom} \
+        work=$(mktemp -d "$(dirname {output.hsq:q})/.hsq.XXXXXXXX")
+        trap 'rm -rf -- "$work"' EXIT
+        python3 {input.script:q} \
+            --bed {input.bed:q} \
+            --geno {params.geno_prefix:q} \
+            --covar {input.covar:q} \
+            --samples {input.samples:q} \
+            --chrom {wildcards.chrom:q} \
             --batch {wildcards.batch} \
-            --grm-dir {params.grm_dir} \
-            --tmp-dir {params.tmp_dir} \
-            --output {output.hsq}
+            --grm-dir "$work" \
+            --tmp-dir "$work" \
+            --output {output.hsq:q}
         """
 
 rule combine_heritability_chr:

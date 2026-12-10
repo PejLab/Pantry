@@ -58,18 +58,16 @@ rule plink_covariates:
     input:
         covar = interm_dir / 'covar' / '{modality}.covar.tsv',
         fam = f'{geno_prefix}.fam',
+        samples = cohort_file,
+        matching = pantry_scripts / 'input_matching.py',
     output:
         plink = interm_dir / 'covar' / '{modality}.covar.plink.tsv',
     run:
-        covar = pd.read_csv(input.covar, sep='\t', index_col=0, dtype=str)
-        covar.index.name = None
-        covar = covar.T
-        covar.index.name = 'IID'
-        covar = covar.reset_index()
-        ## Get FIDs from genotypes:
-        fam = pd.read_csv(input.fam, sep=r'\s+', header=None, dtype=str)
-        # In some versions, dtype doesn't apply to index, so set index later:
-        fam = fam.set_index(1).to_dict()[0]
-        ## Insert FIDs as first column of covar, joining by IID:
-        covar.insert(0, 'FID', covar['IID'].map(fam))
+        with open(input.covar) as handle:
+            samples = handle.readline().rstrip('\r\n').split('\t')[1:]
+        require_same_samples(read_sample_list(input.samples), samples, input.covar)
+        sample_ids = resolve_sample_ids(read_families(input.fam), samples, input.covar)
+        covar = pd.read_csv(input.covar, sep='\t', index_col=0, dtype=str).T
+        covar.insert(0, 'IID', samples)
+        covar.insert(0, 'FID', [fid for fid, iid in sample_ids])
         covar.to_csv(output.plink, sep='\t', index=False, header=False)

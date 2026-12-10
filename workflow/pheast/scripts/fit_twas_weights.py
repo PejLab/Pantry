@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
+from input_matching import read_families, read_sample_list, require_same_samples, resolve_sample_ids, validate_plink_covariates
 
 STATUS_FIELDS = [
     "bed_index",
@@ -57,6 +58,7 @@ def parse_args():
     parser.add_argument("--geno", required=True, type=Path)
     parser.add_argument("--bed", required=True, type=Path)
     parser.add_argument("--covar", required=True, type=Path)
+    parser.add_argument("--samples", type=Path, help="One-column manifest sample list. Defaults to the phenotype sample columns.")
     parser.add_argument("--modality", required=True)
     parser.add_argument("--batch-start", required=True, type=int)
     parser.add_argument("--batch-end", required=True, type=int)
@@ -122,15 +124,7 @@ def read_batch(bed_path, start, end):
 
 
 def read_sample_ids(fam_path, samples):
-    sample_ids = {}
-    with fam_path.open() as handle:
-        for line in handle:
-            fields = line.split()
-            sample_ids[fields[1]] = (fields[0], fields[1])
-    missing = [sample for sample in samples if sample not in sample_ids]
-    if missing:
-        raise ValueError(f"Phenotype samples missing from genotypes: {missing}")
-    return [sample_ids[sample] for sample in samples]
+    return resolve_sample_ids(read_families(fam_path), samples, "phenotype BED")
 
 
 def run_logged(command, log_handle):
@@ -343,7 +337,10 @@ def main():
     args.output_dir = args.output_dir.resolve()
     args.status = args.status.resolve()
     samples, models = read_batch(args.bed, args.batch_start, args.batch_end)
+    if args.samples is not None:
+        require_same_samples(read_sample_list(args.samples), samples, args.bed)
     sample_ids = read_sample_ids(Path(f"{args.geno}.fam"), samples)
+    validate_plink_covariates(args.covar, sample_ids)
     batch_name = f"{args.batch_start}_{args.batch_end}"
     batch_temp = args.output_dir / f"tmp_{args.modality}" / batch_name
     weights_dir = args.output_dir / args.modality

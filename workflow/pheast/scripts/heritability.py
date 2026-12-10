@@ -1,9 +1,11 @@
 """Run plink and gcta to calculate heritability per phenotype."""
 
 import argparse
+import gzip
 from pathlib import Path
 import subprocess
 import pandas as pd
+from input_matching import read_families, read_sample_list, require_same_samples, resolve_sample_ids, validate_plink_covariates
 
 def read_hsq_stats(hsq_file):
     """Read the heritability statistics from the output file of gcta."""
@@ -25,12 +27,21 @@ parser = argparse.ArgumentParser(description='Run plink and gcta to calculate he
 parser.add_argument('--bed', '-i', type=Path, help='The input BED file.')
 parser.add_argument('--geno', type=str, help='Prefix of plink (bed, bim, fam) genotype files.')
 parser.add_argument('--covar', type=Path, help='Covariates file (TSV, plink format, no header, first two columns are family and individual ID).')
+parser.add_argument('--samples', type=Path, help='One-column manifest sample list. Defaults to the phenotype sample columns.')
 parser.add_argument('--chrom', type=str, help='If provided, only include phenotypes on this chromosome.')
 parser.add_argument('--batch', type=int, help='If provided, only include phenotypes in this batch. Currently this must be an integer 0-9, and phenotypes for which the last digit of the TSS position matches will be included.')
 parser.add_argument('--grm-dir', type=Path, help='The directory that contains or will contain GRM files.')
 parser.add_argument('--tmp-dir', type=Path, help='The directory that intermediate files will be written to.')
 parser.add_argument('--output', '-o', type=Path, help='The output file (TSV).')
 args = parser.parse_args()
+
+open_bed = gzip.open if args.bed.suffix == '.gz' else open
+with open_bed(args.bed, 'rt') as handle:
+    samples = handle.readline().rstrip('\r\n').split('\t')[4:]
+if args.samples is not None:
+    require_same_samples(read_sample_list(args.samples), samples, args.bed)
+sample_ids = resolve_sample_ids(read_families(f'{args.geno}.fam'), samples, args.bed)
+validate_plink_covariates(args.covar, sample_ids)
 
 df = pd.read_csv(args.bed, sep='\t', index_col='phenotype_id', dtype={'#chr': str, 'start': int, 'end': int})
 if args.chrom is not None:
@@ -47,7 +58,9 @@ df = df.T
 df.index.name = 'sample'
 phenos = list(df.columns)
 df = df.reset_index()
-df.insert(0, 'family', 0)  # Family must match that in the genotype files.
+df.insert(0, 'family', [fid for fid, iid in sample_ids])
+keep = args.tmp_dir / 'cohort.keep'
+df[['family', 'sample']].to_csv(keep, sep='\t', index=False, header=False)
 
 stats = {}
 for pheno in phenos:
@@ -64,7 +77,7 @@ for pheno in phenos:
             '--from-bp', str(pos_min),
             '--to-bp', str(pos_max),
             '--pheno', f'{prefix}.pheno',
-            '--keep', f'{prefix}.pheno',
+            '--keep', keep,
             '--mind', '0.1', # Samples with higher missingness rate are removed. Added to avoid "Sample(s) present with no genotype data"
             '--make-grm-bin',
             '--out', grm,

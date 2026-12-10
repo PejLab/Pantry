@@ -1,10 +1,6 @@
 twas_geno_prefix = interm_dir / 'twas' / 'geno' if 'twas_snps' in pheast_config else geno_prefix
 twas_snps = Path(pheast_config['twas_snps']) if 'twas_snps' in pheast_config else ''
 
-def twas_model_count(wildcards):
-    with gzip.open(phenotype_bed(wildcards), 'rt') as handle:
-        return sum(1 for _ in handle) - 1
-
 rule twas_geno:
     """Subset genotypes to SNPs used in TWAS LD reference panel."""
     input:
@@ -35,6 +31,9 @@ rule twas_compute_weights_batch:
         geno = multiext(str(twas_geno_prefix), '.bed', '.bim', '.fam'),
         bed = phenotype_bed,
         covar = interm_dir / 'covar' / '{modality}.covar.plink.tsv',
+        samples = cohort_file,
+        script = pantry_scripts / 'fit_twas_weights.py',
+        matching = pantry_scripts / 'input_matching.py',
     output:
         interm_dir / 'twas' / 'status_{modality}' / '{batch_start}_{batch_end}.tsv',
     params:
@@ -45,10 +44,11 @@ rule twas_compute_weights_batch:
     threads: pheast_config['twas_threads']
     shell:
         """
-        python {pantry_scripts:q}/fit_twas_weights.py \
+        python {input.script:q} \
             --geno {params.twas_geno_prefix} \
             --bed {input.bed} \
             --covar {input.covar} \
+            --samples {input.samples:q} \
             --modality {wildcards.modality} \
             --batch-start {wildcards.batch_start} \
             --batch-end {wildcards.batch_end} \
@@ -61,9 +61,7 @@ rule twas_compute_weights_batch:
 
 def twas_batch_status_input(wildcards):
     """Get the status files for all model-sized TWAS batches."""
-    n_models = twas_model_count(wildcards)
-    if n_models < 1:
-        raise ValueError(f'No TWAS models found for modality {wildcards.modality}')
+    n_models = phenotype_counts[wildcards.dataset, wildcards.modality]
     for start, end in twas_batch_ranges(n_models, pheast_config['twas_models_per_job']):
         yield Path(str(interm_dir).format(dataset=wildcards.dataset)) / 'twas' / f'status_{wildcards.modality}' / f'{start}_{end}.tsv'
 

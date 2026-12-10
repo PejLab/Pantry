@@ -46,6 +46,9 @@ rule tensorqtl_cis:
         geno = multiext(geno_prefix, '.bed', '.bim', '.fam'),
         bed = phenotype_bed,
         bedi = lambda w: str(phenotype_bed(w)) + '.tbi',
+        samples = cohort_file,
+        script = pantry_scripts / 'run_tensorqtl.py',
+        matching = pantry_scripts / 'input_matching.py',
         covar = interm_dir / 'covar' / '{modality}.covar.tsv',
         groups = groups_input,
     output:
@@ -63,11 +66,12 @@ rule tensorqtl_cis:
         # module load cuda
         """
         mkdir -p {params.qtl_dir}
-        python3 {pantry_scripts:q}/run_tensorqtl.py \
+        python3 {input.script:q} \
             {params.geno_prefix} \
             {input.bed} \
             {output} \
             --covariates {input.covar} \
+            --samples {input.samples:q} \
             {params.groups_arg} \
             {params.filter_args} \
             --mode cis
@@ -79,6 +83,9 @@ rule tensorqtl_cis_independent:
         geno = multiext(geno_prefix, '.bed', '.bim', '.fam'),
         bed = phenotype_bed,
         bedi = lambda w: str(phenotype_bed(w)) + '.tbi',
+        samples = cohort_file,
+        script = pantry_scripts / 'run_tensorqtl.py',
+        matching = pantry_scripts / 'input_matching.py',
         covar = interm_dir / 'covar' / '{modality}.covar.tsv',
         groups = groups_input,
         cis = output_dir / 'qtl' / '{modality}.cis_qtl.txt.gz',
@@ -95,11 +102,12 @@ rule tensorqtl_cis_independent:
         ## Cluster environments may require cuda to be loaded, e.g.:
         # module load cuda
         """
-        python3 {pantry_scripts:q}/run_tensorqtl.py \
+        python3 {input.script:q} \
             {params.geno_prefix} \
             {input.bed} \
             {output} \
             --covariates {input.covar} \
+            --samples {input.samples:q} \
             --cis_output {input.cis} \
             {params.groups_arg} \
             {params.filter_args} \
@@ -114,6 +122,9 @@ rule tensorqtl_trans:
         geno = multiext(geno_prefix, '.bed', '.bim', '.fam'),
         bed = phenotype_bed,
         bedi = lambda w: str(phenotype_bed(w)) + '.tbi',
+        samples = cohort_file,
+        script = pantry_scripts / 'run_tensorqtl.py',
+        matching = pantry_scripts / 'input_matching.py',
         covar = interm_dir / 'covar' / '{modality}.covar.tsv',
     output:
         output_dir / 'qtl' / '{modality}.trans_qtl.txt.gz',
@@ -129,11 +140,12 @@ rule tensorqtl_trans:
         # module load cuda
         """
         mkdir -p {params.qtl_dir}
-        python3 {pantry_scripts:q}/run_tensorqtl.py \
+        python3 {input.script:q} \
             {params.geno_prefix} \
             {input.bed} \
             {output} \
             --covariates {input.covar} \
+            --samples {input.samples:q} \
             {params.filter_args} \
             --mode trans
         """

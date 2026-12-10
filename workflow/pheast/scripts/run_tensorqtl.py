@@ -2,17 +2,20 @@
 # Based on examples at https://github.com/broadinstitute/tensorqtl
 
 import argparse
+import gzip
 import pandas as pd
 from rpy2.robjects.packages import importr
 import tensorqtl
 from tensorqtl import genotypeio, cis, trans
 import torch
+from input_matching import read_sample_list, require_chromosomes, require_same_samples, require_unique
 
 parser = argparse.ArgumentParser(description="Run tensorQTL from command line but with extra options")
 parser.add_argument("geno_prefix")
 parser.add_argument("expression")
 parser.add_argument("output", help="Output file path, or, for cis_nominal mode, output files prefix (with no directories)")
 parser.add_argument("--covariates", help="Covariates file")
+parser.add_argument("--samples", help="One-column manifest sample list. Defaults to the phenotype sample columns.")
 parser.add_argument("--cis_output", help="For cis_independent mode, output of tensorQTL in cis mode")
 parser.add_argument("--groups", help="File with phenotype groups if applicable")
 parser.add_argument("--window", type=int, default=1000000, help="cis-window size, default 1000000")
@@ -31,19 +34,6 @@ def effective_maf_threshold(n_samples, min_allele_count, maf_threshold):
     return min_allele_count / (2 * n_samples)
 
 
-def subset_to_shared_samples(genotype_df, pheno, covar):
-    samples = genotype_df.columns.intersection(pheno.columns)
-    if covar is not None:
-        samples = samples.intersection(covar.index)
-    if len(samples) == 0:
-        raise ValueError("No samples shared by genotypes, phenotypes, and covariates.")
-    genotype_df = genotype_df.loc[:, samples]
-    pheno = pheno.loc[:, samples]
-    if covar is not None:
-        covar = covar.loc[samples]
-    return genotype_df, pheno, covar
-
-
 # Check for rpy2 and qvalue packages first, since otherwise tensorQTL will do
 # all the eQTL mapping and then fail.
 _ = importr("qvalue")
@@ -58,26 +48,41 @@ if args.output_dir is not None:
     assert args.mode == 'cis_nominal'
 
 pheno, pheno_pos = tensorqtl.read_phenotype_bed(args.expression)
+bed_samples = pheno.columns.tolist()
+if args.expression.endswith(('.bed', '.bed.gz')):
+    open_bed = gzip.open if args.expression.endswith('.gz') else open
+    with open_bed(args.expression, 'rt') as handle:
+        bed_samples = handle.readline().rstrip('\r\n').split('\t')[4:]
+expected_samples = read_sample_list(args.samples) if args.samples is not None else bed_samples
+require_same_samples(expected_samples, bed_samples, args.expression)
+if not expected_samples:
+    raise ValueError(f'No sample columns in {args.expression}')
 if args.covariates is not None:
+    with open(args.covariates) as handle:
+        covar_samples = handle.readline().rstrip('\r\n').split('\t')[1:]
+    require_same_samples(expected_samples, covar_samples, args.covariates)
     covar = pd.read_csv(args.covariates, sep="\t", index_col=0).T
 else:
     covar = None
 pr = genotypeio.PlinkReader(args.geno_prefix)
-genotype_df = pr.load_genotypes()
+require_unique(pr.sample_ids, f'{args.geno_prefix}.fam (PLINK IIDs)')
+cohort = set(expected_samples)
+missing = sorted(cohort - set(pr.sample_ids))
+if missing:
+    raise ValueError(f'Samples missing from genotypes: {missing}')
+samples = [sample for sample in pr.sample_ids if sample in cohort]
 variant_df = pr.bim.set_index('snp')[['chrom', 'pos']]
-genotype_df, pheno, covar = subset_to_shared_samples(genotype_df, pheno, covar)
+require_chromosomes(pheno_pos['chr'], variant_df['chrom'], args.expression)
+genotype_df = pr.load_genotypes().loc[:, samples]
+pheno = pheno.loc[:, samples]
+if covar is not None:
+    covar = covar.loc[samples]
 maf_threshold = effective_maf_threshold(genotype_df.shape[1], args.min_allele_count, args.maf_threshold)
 print(f'  * using MAF threshold {maf_threshold:.6g} ({genotype_df.shape[1]} samples)')
 if args.groups is not None:
-    groups = pd.read_csv(args.groups, sep="\t", index_col=0, header=None).squeeze('columns')
+    groups = pd.read_csv(args.groups, sep="\t", index_col=0, header=None).squeeze('columns').loc[pheno.index]
 else:
     groups = None
-
-# Remove phenotypes on chromosomes not present in genotypes to avoid error
-chroms = variant_df['chrom'].unique()
-keep = pheno_pos['chr'].isin(chroms)
-pheno = pheno.loc[keep]
-pheno_pos = pheno_pos.loc[keep]
 
 if args.mode == "cis":
     d = cis.map_cis(genotype_df, variant_df, pheno, pheno_pos, covar, group_s=groups, maf_threshold=maf_threshold, window=args.window, random_tiebreak=True)

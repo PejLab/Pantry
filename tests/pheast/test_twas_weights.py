@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "workflow/pheast/scripts"
+sys.path.insert(0, str(SCRIPTS))
 
 
 def load_script(name):
@@ -52,7 +53,9 @@ class TestTwasWeightWorker(unittest.TestCase):
             root = Path(directory)
             args = SimpleNamespace(threads=1, output_dir=root, status=root / "status" / "1_1.tsv",
                                    bed=root / "bed", batch_start=1, batch_end=1,
-                                   geno=root / "geno", modality="expression")
+                                   geno=root / "geno", modality="expression",
+                                   samples=None, covar=root / "covar.tsv")
+            args.covar.write_text("S1\tS1\t0\n")
             model = fit.Model(1, "1", 10, "gene1", ("2.5",))
             row = fit.result_row(model, "failed", diagnostic="test failure")
             row["elapsed_seconds"] = 5.0

@@ -17,6 +17,10 @@ pheast:
   # PLINK 1 genotype prefix. The .bed, .bim, and .fam files must share this prefix.
   geno_prefix: input/GEUVADIS.445_samples.GRCh38.chr1_120Mb
 
+  # Optional: restrict phenotype rows to these exact labels from the .bim.
+  # Without this setting, every phenotype chromosome must occur in the .bim.
+  # chromosomes: ["chr1"]
+
   # -----------------------------------------------------------------------------
   # QTL Options
   # -----------------------------------------------------------------------------
