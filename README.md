@@ -276,6 +276,8 @@ For local execution, replace `--profile slurm` with `--cores N`.
 
 Pheast writes results to `pheast/<dataset>/output/<analysis>/`, including cis-QTL files from tensorQTL and TWAS models in the FUSION compressed archive format. [FUSION model archives](http://gusevlab.org/projects/fusion/#download-pre-computed-predictive-models)
 
+The informational QTL report `qtl/genotype_qc.tsv` summarizes the shared genotype panel using only the dataset's samples. `maf_threshold` is the cutoff passed to tensorQTL, either the fixed `qtl_maf_threshold` or `qtl_min_allele_count / (2 * n_samples)`. `variants_below_maf_threshold` and `fraction_below_maf_threshold` summarize that cutoff across panel variants with at least one call in the cohort, before any cis-window or other mapping filters. `variants_below_min_allele_count` reports a separate count based on observed genotypes. Variants with no calls are counted in `variants_with_no_calls` and excluded from the MAF and minor allele count summaries.
+
 TWAS batch workers limit OpenBLAS, OpenMP, MKL, BLIS, and Accelerate to one thread per subprocess. `twas_threads` controls how many phenotypes are fitted concurrently. Each phenotype's wall time, including input preparation and cleanup but excluding time queued for a worker, is recorded in `elapsed_seconds` in the batch status table. A sibling `<batch_start>_<batch_end>.timings.tsv` table is updated atomically after every completed phenotype, including scientific skips and failures, so completed timings remain available when a batch fails or is interrupted. An interrupted phenotype has no completed timing.
 
 ## Run multiple datasets

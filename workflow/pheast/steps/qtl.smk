@@ -20,21 +20,23 @@ def qtl_filter_args(wildcards):
     return args
 
 rule qtl_genotype_qc:
-    """Report genotype variants below the QTL allele-count/MAF threshold."""
+    """Summarize genotype variants in the dataset's QTL cohort."""
     input:
         geno = multiext(geno_prefix, '.bed', '.bim', '.fam'),
+        samples = cohort_file,
+        script = pantry_scripts / 'genotype_qc.py',
+        matching = pantry_scripts / 'input_matching.py',
     output:
         output_dir / 'qtl' / 'genotype_qc.tsv',
     params:
         geno_prefix = geno_prefix,
-        qtl_dir = str(output_dir / 'qtl'),
         filter_args = qtl_filter_args,
     shell:
         """
-        mkdir -p {params.qtl_dir}
-        python3 {pantry_scripts:q}/genotype_qc.py \
-            {params.geno_prefix} \
-            {output} \
+        python3 {input.script:q} \
+            {params.geno_prefix:q} \
+            {output:q} \
+            --samples {input.samples:q} \
             {params.filter_args}
         """
 

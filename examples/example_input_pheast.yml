@@ -27,6 +27,7 @@ pheast:
   # Variants with very low allele count can produce unstable tensorQTL results.
   # By default, QTL mapping uses MAF >= qtl_min_allele_count / (2 * n_samples),
   # where n_samples is the number of samples used in each tensorQTL run.
+  # The genotype QC report also gives an informational observed MAC count.
   qtl_min_allele_count: 10
 
   # Optionally set a fixed MAF threshold instead of the count-derived threshold.
