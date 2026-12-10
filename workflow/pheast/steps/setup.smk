@@ -8,7 +8,6 @@ def validate_config(config: dict):
     if len(config.keys()) == 0:
         raise Exception('No config file provided.')
     fields = [
-        'geno_prefix',
         'modalities',
         'analyses',
     ]
@@ -23,7 +22,6 @@ def process_config(config: dict):
     Updates some values in place to expand paths and parse numbers.
     """
     paths = [
-        'geno_prefix',
         'twas_snps',
     ]
     for path in paths:
@@ -56,13 +54,10 @@ process_config(pheast_config)
 
 interm_dir = Path('pheast/{dataset}/intermediate')
 output_dir = Path('pheast/{dataset}/output')
-geno_prefix = pheast_config['geno_prefix']
 modalities = pheast_config['modalities']
 analyses = pheast_config['analyses']
-geno_families = read_families(geno_prefix + '.fam')
-geno_chroms = set(pd.read_csv(
-    geno_prefix + '.bim', sep=r'\s+', header=None, usecols=[0], dtype=str, keep_default_na=False
-)[0])
+geno_prefixes = {}
+geno_metadata = {}
 pheast_samples = {}
 sample_paths = {}
 phenotype_dirs = {}
@@ -71,9 +66,21 @@ phenotype_counts = {}
 selected_chroms = {}
 for dataset, settings in datasets.items():
     overrides = settings.get('pheast', {})
-    unsupported = overrides.keys() - {'samples_file', 'phenotype_dir', 'chromosomes'}
+    unsupported = overrides.keys() - {'samples_file', 'phenotype_dir', 'chromosomes', 'geno_prefix'}
     if unsupported:
         raise ValueError(f'Unsupported Pheast overrides for {dataset}: {sorted(unsupported)}')
+    prefix = overrides.get('geno_prefix', pheast_config.get('geno_prefix'))
+    if not isinstance(prefix, str) or not prefix.strip():
+        raise ValueError(f'Specify a PLINK geno_prefix in datasets.{dataset}.pheast or in pheast')
+    prefix = str(Path(prefix).expanduser())
+    geno_prefixes[dataset] = prefix
+    if prefix not in geno_metadata:
+        families = read_families(prefix + '.fam')
+        chromosomes = set(pd.read_csv(
+            prefix + '.bim', sep=r'\s+', header=None, usecols=[0], dtype=str, keep_default_na=False
+        )[0])
+        geno_metadata[prefix] = families, chromosomes
+    geno_families, geno_chroms = geno_metadata[prefix]
     samples_path = Path(overrides.get(
         'samples_file', settings.get('samples_file', pheast_config.get('samples_file'))
     )).expanduser()
@@ -107,6 +114,12 @@ for dataset, settings in datasets.items():
         require_chromosomes(chroms, geno_chroms, f'{bed} for dataset {dataset}')
         phenotype_chroms[dataset, modality] = chroms.unique().tolist()
         phenotype_counts[dataset, modality] = len(chroms)
+
+def genotype_prefix(wildcards):
+    return geno_prefixes[wildcards.dataset]
+
+def genotype_files(wildcards):
+    return multiext(genotype_prefix(wildcards), '.bed', '.bim', '.fam')
 
 def source_phenotype_bed(wildcards):
     return phenotype_dirs[wildcards.dataset] / f'{wildcards.modality}.bed.gz'

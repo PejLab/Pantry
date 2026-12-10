@@ -9,6 +9,8 @@ datasets:
     phenotyping:
       fastq_map: input/Liver/fastq_map.txt
       read_length: 150
+    pheast:
+      geno_prefix: input/Liver/genotype/panel
 
 # Optional joint discovery across tissues.
 splicing_groups:
@@ -26,6 +28,7 @@ phenotyping:
       files: [splicing.bed.gz, splicing.bed.gz.tbi, splicing.phenotype_groups.txt]
 
 pheast:
+  # Default panel for datasets without a geno_prefix override.
   geno_prefix: input/genotype/panel
   modalities:
     expression: {grouped: false}

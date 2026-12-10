@@ -1,20 +1,21 @@
-twas_geno_prefix = interm_dir / 'twas' / 'geno' if 'twas_snps' in pheast_config else geno_prefix
+twas_subset_prefix = str(interm_dir / 'twas' / 'geno')
+twas_subset_files = multiext(twas_subset_prefix, '.bed', '.bim', '.fam')
 twas_snps = Path(pheast_config['twas_snps']) if 'twas_snps' in pheast_config else ''
 
 rule twas_geno:
     """Subset genotypes to SNPs used in TWAS LD reference panel."""
     input:
-        geno = multiext(geno_prefix, '.bed', '.bim', '.fam'),
+        geno = genotype_files,
         snps = twas_snps,
     output:
-        multiext(str(interm_dir / 'twas' / 'geno'), '.bed', '.bim', '.fam'),
+        twas_subset_files,
     params:
-        in_geno_prefix = geno_prefix,
-        out_geno_prefix = str(interm_dir / 'twas' / 'geno'),
+        in_geno_prefix = genotype_prefix,
+        out_geno_prefix = twas_subset_prefix,
     shell:
         """
         plink \
-            --bfile {params.in_geno_prefix} \
+            --bfile {params.in_geno_prefix:q} \
             --extract {input.snps} \
             --make-bed \
             --out {params.out_geno_prefix}
@@ -28,7 +29,7 @@ rule twas_compute_weights_batch:
     which we end up with outputs are not known until the rule is run.
     """
     input:
-        geno = multiext(str(twas_geno_prefix), '.bed', '.bim', '.fam'),
+        geno = twas_subset_files if twas_snps else genotype_files,
         bed = phenotype_bed,
         covar = interm_dir / 'covar' / '{modality}.covar.plink.tsv',
         samples = cohort_file,
@@ -38,7 +39,7 @@ rule twas_compute_weights_batch:
     output:
         interm_dir / 'twas' / 'status_{modality}' / '{batch_start}_{batch_end}.tsv',
     params:
-        twas_geno_prefix = str(twas_geno_prefix),
+        twas_geno_prefix = twas_subset_prefix if twas_snps else genotype_prefix,
         twas_interm_dir = str(interm_dir / 'twas'),
     resources:
         runtime = '8h',
@@ -46,7 +47,7 @@ rule twas_compute_weights_batch:
     shell:
         """
         python {input.script:q} \
-            --geno {params.twas_geno_prefix} \
+            --geno {params.twas_geno_prefix:q} \
             --bed {input.bed} \
             --covar {input.covar} \
             --samples {input.samples:q} \

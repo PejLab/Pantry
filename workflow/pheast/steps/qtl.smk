@@ -22,14 +22,14 @@ def qtl_filter_args(wildcards):
 rule qtl_genotype_qc:
     """Summarize genotype variants in the dataset's QTL cohort."""
     input:
-        geno = multiext(geno_prefix, '.bed', '.bim', '.fam'),
+        geno = genotype_files,
         samples = cohort_file,
         script = pantry_scripts / 'genotype_qc.py',
         matching = pantry_scripts / 'input_matching.py',
     output:
         output_dir / 'qtl' / 'genotype_qc.tsv',
     params:
-        geno_prefix = geno_prefix,
+        geno_prefix = genotype_prefix,
         filter_args = qtl_filter_args,
     shell:
         """
@@ -45,7 +45,7 @@ rule tensorqtl_cis:
     Outputs the top association per phenotype.
     """
     input:
-        geno = multiext(geno_prefix, '.bed', '.bim', '.fam'),
+        geno = genotype_files,
         bed = phenotype_bed,
         bedi = lambda w: str(phenotype_bed(w)) + '.tbi',
         samples = cohort_file,
@@ -57,7 +57,7 @@ rule tensorqtl_cis:
     output:
         output_dir / 'qtl' / '{modality}.cis_qtl.txt.gz',
     params:
-        geno_prefix = geno_prefix,
+        geno_prefix = genotype_prefix,
         qtl_dir = str(output_dir / 'qtl'),
         groups_arg = groups_arg,
         filter_args = qtl_filter_args,
@@ -70,7 +70,7 @@ rule tensorqtl_cis:
         """
         mkdir -p {params.qtl_dir}
         python3 {input.script:q} \
-            {params.geno_prefix} \
+            {params.geno_prefix:q} \
             {input.bed} \
             {output} \
             --covariates {input.covar} \
@@ -83,7 +83,7 @@ rule tensorqtl_cis:
 rule tensorqtl_cis_independent:
     """Use stepwise regression to identify multiple conditionally independent cis-QTLs per phenotype."""
     input:
-        geno = multiext(geno_prefix, '.bed', '.bim', '.fam'),
+        geno = genotype_files,
         bed = phenotype_bed,
         bedi = lambda w: str(phenotype_bed(w)) + '.tbi',
         samples = cohort_file,
@@ -96,7 +96,7 @@ rule tensorqtl_cis_independent:
     output:
         output_dir / 'qtl' / '{modality}.cis_independent_qtl.txt.gz',
     params:
-        geno_prefix = geno_prefix,
+        geno_prefix = genotype_prefix,
         groups_arg = groups_arg,
         filter_args = qtl_filter_args,
     resources:
@@ -107,7 +107,7 @@ rule tensorqtl_cis_independent:
         # module load cuda
         """
         python3 {input.script:q} \
-            {params.geno_prefix} \
+            {params.geno_prefix:q} \
             {input.bed} \
             {output} \
             --covariates {input.covar} \
@@ -123,7 +123,7 @@ rule tensorqtl_trans:
     Outputs all variant pairs with TSS distance > 5 Mb, configured MAF threshold, and p < 1e-5.
     """
     input:
-        geno = multiext(geno_prefix, '.bed', '.bim', '.fam'),
+        geno = genotype_files,
         bed = phenotype_bed,
         bedi = lambda w: str(phenotype_bed(w)) + '.tbi',
         samples = cohort_file,
@@ -134,7 +134,7 @@ rule tensorqtl_trans:
     output:
         output_dir / 'qtl' / '{modality}.trans_qtl.txt.gz',
     params:
-        geno_prefix = geno_prefix,
+        geno_prefix = genotype_prefix,
         qtl_dir = str(output_dir / 'qtl'),
         filter_args = qtl_filter_args,
     resources:
@@ -146,7 +146,7 @@ rule tensorqtl_trans:
         """
         mkdir -p {params.qtl_dir}
         python3 {input.script:q} \
-            {params.geno_prefix} \
+            {params.geno_prefix:q} \
             {input.bed} \
             {output} \
             --covariates {input.covar} \

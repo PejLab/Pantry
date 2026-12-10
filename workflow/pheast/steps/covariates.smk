@@ -3,11 +3,11 @@ rule prune_for_covar:
     --indep-pairwise parameters are based on GTEx methods.
     """
     input:
-        multiext(geno_prefix, '.bed', '.bim', '.fam'),
+        genotype_files,
     output:
         multiext(str(interm_dir / 'covar' / 'geno_pruned'), '.bed', '.bim', '.fam'),
     params:
-        geno_prefix = geno_prefix,
+        geno_prefix = genotype_prefix,
         pruned_dir = str(interm_dir / 'covar'),
         pruned_prefix = str(interm_dir / 'covar' / 'geno_pruned'),
     shell:
@@ -17,13 +17,13 @@ rule prune_for_covar:
         """
         mkdir -p {params.pruned_dir}
         plink2 \
-            --bfile {params.geno_prefix} \
+            --bfile {params.geno_prefix:q} \
             --geno 0.00 \
             --maf 0.05 \
             --indep-pairwise 200 100 0.1 \
             --out {params.pruned_prefix}
         plink2 \
-            --bfile {params.geno_prefix} \
+            --bfile {params.geno_prefix:q} \
             --extract {params.pruned_prefix}.prune.in \
             --make-bed \
             --out {params.pruned_prefix}
@@ -57,7 +57,7 @@ rule plink_covariates:
     localrule: True
     input:
         covar = interm_dir / 'covar' / '{modality}.covar.tsv',
-        fam = f'{geno_prefix}.fam',
+        fam = lambda w: genotype_prefix(w) + '.fam',
         samples = cohort_file,
         matching = pantry_scripts / 'input_matching.py',
     output:

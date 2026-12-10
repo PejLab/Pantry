@@ -7,7 +7,7 @@ rule calculate_heritability_chr_batch:
     """
     input:
         bed = phenotype_bed,
-        geno = multiext(geno_prefix, '.bed', '.bim', '.fam'),
+        geno = genotype_files,
         covar = interm_dir / 'covar' / '{modality}.covar.plink.tsv',
         samples = cohort_file,
         script = pantry_scripts / 'heritability.py',
@@ -16,7 +16,7 @@ rule calculate_heritability_chr_batch:
     output:
         hsq = interm_dir / 'heritability' / '{modality}.hsq.{chrom}.batch{batch}.tsv',
     params:
-        geno_prefix = geno_prefix,
+        geno_prefix = genotype_prefix,
     resources:
         mem_mb = 8000,
         runtime = '24h',
