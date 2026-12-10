@@ -1,20 +1,25 @@
 # Combine Pantry BEDs for cross-modality cis-QTL mapping.
-# Run from phenotyping/<dataset>/ with the names of the modalities to combine.
 set -euo pipefail
 
+output_dir=output
+if [ "${1:-}" = "--output-dir" ]; then
+    output_dir=${2:?Missing directory for --output-dir}
+    shift 2
+fi
+
 if [ "$#" -lt 1 ]; then
-    echo "Usage: bash combine_modalities.sh expression splicing [other modalities...]" >&2
+    echo "Usage: bash combine_modalities.sh [--output-dir DIR] MODALITY [MODALITY ...]" >&2
     exit 1
 fi
 
 script_dir=$(dirname -- "${BASH_SOURCE[0]}")
 phenotype_ids="$script_dir/../../common/phenotype_ids.py"
-tmp_dir=$(mktemp -d output/.cross_modality.XXXXXXXX)
+tmp_dir=$(mktemp -d -- "$output_dir/.cross_modality.XXXXXXXX")
 trap 'rm -rf -- "$tmp_dir"' EXIT
 
 first=1
 for modality in "$@"; do
-    zcat "output/$modality.bed.gz" | {
+    zcat -- "$output_dir/$modality.bed.gz" | {
         IFS= read -r header
         if [ "$first" -eq 1 ]; then
             printf '%s\n' "$header" > "$tmp_dir/header"
@@ -39,4 +44,4 @@ bgzip "$tmp_dir/cross_modality.bed"
 tabix -p bed "$tmp_dir/cross_modality.bed.gz"
 
 mv -- "$tmp_dir/cross_modality.bed.gz" "$tmp_dir/cross_modality.bed.gz.tbi" \
-    "$tmp_dir/cross_modality.phenotype_groups.txt" output/
+    "$tmp_dir/cross_modality.phenotype_groups.txt" "$output_dir/"

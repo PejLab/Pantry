@@ -156,6 +156,8 @@ Set `phenotyping.modality_groups` to the groups you want to run and list the exp
 
 Pantry includes defaults for these tools. You can edit the commands and add new modalities in the rule files.
 
+Set `cross_modality: true` under `phenotyping` to combine the normalized BEDs listed in `modality_groups` for each dataset. If LaDDR is enabled, the combined table also includes latent residual phenotypes. This option defaults to `false`.
+
 ### Run phenotyping
 
 After editing the `phenotyping` section of `project.yml`, run the workflow from the analysis directory.
@@ -256,10 +258,13 @@ Run this from the analysis directory before launching Pheast. Set `pheast.phenot
 
 #### Combined-modality cis-QTL mapping
 
-To find conditionally independent cis-QTLs per gene across several modalities, combine their BEDs. The combined BED uses the phenotype IDs from the input BEDs and groups them by reference gene. From `phenotyping/<dataset>/`, run `workflow/phenotyping/scripts/combine_modalities.sh` with the modalities you want to combine. For the single-dataset manifest, run the following from the analysis directory after phenotyping.
+To find conditionally independent cis-QTLs per gene across several modalities, set `phenotyping.cross_modality: true` and run phenotyping. The workflow writes `cross_modality.bed.gz`, `cross_modality.bed.gz.tbi`, and `cross_modality.phenotype_groups.txt` under each dataset's `phenotyping/<dataset>/output/` directory. It preserves the original phenotype IDs and groups them by reference gene.
+
+For a custom subset, leave the option disabled and pass the modality names and the dataset's output directory to the script.
 
 ```sh
-(cd phenotyping/Liver && bash "$PANTRY/workflow/phenotyping/scripts/combine_modalities.sh" expression splicing)
+bash "$PANTRY/workflow/phenotyping/scripts/combine_modalities.sh" \
+    --output-dir phenotyping/Liver/output expression splicing
 ```
 
 Add `cross_modality: {grouped: true}` under `pheast.modalities`. Configure only cis-QTL outputs in `pheast.analyses` and include `"{modality}.cis_independent_qtl.txt.gz"` under `qtl.files`.

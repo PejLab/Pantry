@@ -66,6 +66,9 @@ def validate_config(config: dict):
     
     if type(config['read_length']) is not int or config['read_length'] < 1:
         raise ValueError('read_length must be a positive integer')
+
+    if not isinstance(config.get('cross_modality', False), bool):
+        raise ValueError('cross_modality must be True or False')
     
     # fragment length parameters only required for single-end samples
     if 'paired_end' in config and not config['paired_end']:
@@ -234,6 +237,21 @@ if laddr_enabled:
     outputs.extend(output_dir / name for name in (
         'latent_residual.bed.gz', 'latent_residual.bed.gz.tbi',
         'latent_residual.phenotype_groups.txt',
+    ))
+
+cross_modality_enabled = pipeline_config.get('cross_modality', False)
+if cross_modality_enabled:
+    cross_modality_sources = [
+        modality for modality in available_modalities(modality_groups)
+        if modality != 'cross_modality'
+    ]
+    if laddr_enabled and 'latent_residual' not in cross_modality_sources:
+        cross_modality_sources.append('latent_residual')
+    if not cross_modality_sources:
+        raise ValueError('cross_modality requires at least one normalized phenotype BED')
+    outputs.extend(output_dir / name for name in (
+        'cross_modality.bed.gz', 'cross_modality.bed.gz.tbi',
+        'cross_modality.phenotype_groups.txt',
     ))
 outputs = expand(outputs, dataset=datasets)
 

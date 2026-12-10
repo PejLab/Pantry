@@ -52,7 +52,7 @@ pheast:
   # Set grouped: true for modalities with {modality}.phenotype_groups.txt files.
   #
   # The cross_modality pseudo-modality is only for cross-modality cis-QTL mapping.
-  # See workflow/phenotyping/scripts/combine_modalities.sh for how to build that input.
+  # Set phenotyping.cross_modality: true to generate the combined BED and groups.
   modalities:
     # cross_modality:
     #   grouped: true

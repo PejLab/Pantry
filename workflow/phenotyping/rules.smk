@@ -78,6 +78,30 @@ rule phenotype_groups:
     shell:
         'zcat {input.bed:q} | python3 {input.parser:q} groups --modality {wildcards.pheno:q} > {output:q}'
 
+if cross_modality_enabled:
+    ruleorder: combine_modalities > index_bed
+    ruleorder: combine_modalities > phenotype_groups
+
+    rule combine_modalities:
+        """Combine normalized phenotype BEDs for cross-modality cis-QTL mapping."""
+        input:
+            beds = expand(
+                str(output_dir / '{modality}.bed.gz'),
+                allow_missing=True,
+                modality=cross_modality_sources,
+            ),
+            script = pantry_scripts / 'combine_modalities.sh',
+            parser = pantry_scripts.parent.parent / 'common' / 'phenotype_ids.py',
+        output:
+            output_dir / 'cross_modality.bed.gz',
+            output_dir / 'cross_modality.bed.gz.tbi',
+            output_dir / 'cross_modality.phenotype_groups.txt',
+        params:
+            output_dir = str(output_dir),
+            modalities = cross_modality_sources,
+        shell:
+            'bash {input.script:q} --output-dir {params.output_dir:q} {params.modalities:q}'
+
 rule index_fasta:
     """Index a FASTA file, e.g. to get chromosome lengths from reference genome."""
     input:
